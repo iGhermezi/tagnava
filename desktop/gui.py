@@ -112,7 +112,7 @@ LINE = "rgba(255,255,255,0.16)"
 GOLD = "#e8b34b"
 CREAM = "#f7ead2"
 MUTED = "#b8a6a0"
-APP_VERSION = "1.0.4"
+APP_VERSION = "1.1.0"
 
 STYLE = f"""
 QWidget {{ color: #f5efe9;
