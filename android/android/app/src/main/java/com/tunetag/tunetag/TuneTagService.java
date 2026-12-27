@@ -1,6 +1,8 @@
 package com.tunetag.tunetag;
 
 import android.app.Notification;
+import android.graphics.BitmapFactory;
+import android.graphics.Color;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
@@ -41,7 +43,9 @@ public class TuneTagService extends Service {
 
     private Notification buildNotification(String title, String text, int percent) {
         Notification.Builder b = new Notification.Builder(this, CHANNEL_ID)
-            .setSmallIcon(android.R.drawable.stat_sys_download)
+            .setSmallIcon(R.drawable.ic_stat_tunetag)
+            .setLargeIcon(BitmapFactory.decodeResource(getResources(), R.drawable.ic_notification_large))
+            .setColor(Color.rgb(122, 18, 38))
             .setContentTitle(title)
             .setContentText(text)
             .setContentIntent(openAppIntent())
@@ -79,7 +83,9 @@ public class TuneTagService extends Service {
         PendingIntent pi = PendingIntent.getActivity(ctx, 1, intent,
             PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
         Notification n = new Notification.Builder(ctx, CHANNEL_ID)
-            .setSmallIcon(android.R.drawable.stat_sys_download_done)
+            .setSmallIcon(R.drawable.ic_stat_tunetag)
+            .setLargeIcon(BitmapFactory.decodeResource(ctx.getResources(), R.drawable.ic_notification_large))
+            .setColor(Color.rgb(122, 18, 38))
             .setContentTitle(title)
             .setContentText(text)
             .setContentIntent(pi)

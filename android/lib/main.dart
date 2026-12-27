@@ -128,6 +128,8 @@ class _HomePageState extends State<HomePage> {
   final Map<String, List<int>> embeddedCovers = {};
   String scanStatus = '';
   double scanProgress = 0;
+  double _gearTurns = 0;
+  final _scaffoldKey = GlobalKey<ScaffoldState>();
 
   // apply state
   List<SongRow> queue = [];
@@ -1032,6 +1034,8 @@ class _HomePageState extends State<HomePage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
+      key: _scaffoldKey,
+      endDrawer: _settingsDrawer(),
       body: Container(
         decoration: const BoxDecoration(
           gradient: RadialGradient(
@@ -1074,12 +1078,76 @@ class _HomePageState extends State<HomePage> {
             ],
           ),
           const Spacer(),
-          TextButton(
-            onPressed: _openGitHub,
-            child: const Text('⎇ GitHub',
-                style: TextStyle(color: kMuted, fontSize: 14)),
+          IconButton(
+            onPressed: _openSettings,
+            icon: AnimatedRotation(
+              turns: _gearTurns,
+              duration: MediaQuery.of(context).disableAnimations
+                  ? Duration.zero
+                  : const Duration(milliseconds: 600),
+              curve: Curves.easeOutCubic,
+              child: const Icon(Icons.settings, color: kMuted),
+            ),
           ),
         ],
+      ),
+    );
+  }
+
+  void _openSettings() {
+    setState(() => _gearTurns += 1);
+    _scaffoldKey.currentState?.openEndDrawer();
+  }
+
+  Widget _settingsDrawer() {
+    return Drawer(
+      backgroundColor: kCard,
+      child: SafeArea(
+        child: ListView(
+          children: [
+            const Padding(
+              padding: EdgeInsets.all(16),
+              child: Text('تنظیمات',
+                  style: TextStyle(
+                      color: kCream,
+                      fontSize: 20,
+                      fontWeight: FontWeight.w800)),
+            ),
+            const ListTile(
+              title: Text('ایمنی',
+                  style:
+                      TextStyle(color: kGold, fontWeight: FontWeight.w700)),
+            ),
+            ListTile(
+              leading: const Icon(Icons.restore, color: kCream),
+              title: const Text('بازگردانی از بکاپ',
+                  style: TextStyle(color: kCream)),
+              subtitle: Text(
+                  folder == null ? 'اول پوشه‌ی آهنگ‌ها را انتخاب کن' : folder!,
+                  style: const TextStyle(color: kMuted, fontSize: 12)),
+              onTap: folder == null
+                  ? null
+                  : () {
+                      Navigator.pop(context);
+                      restore();
+                    },
+            ),
+            const ListTile(
+              title: Text('درباره',
+                  style:
+                      TextStyle(color: kGold, fontWeight: FontWeight.w700)),
+            ),
+            ListTile(
+              leading: const Icon(Icons.code, color: kCream),
+              title: const Text('GitHub', style: TextStyle(color: kCream)),
+              onTap: _openGitHub,
+            ),
+            const ListTile(
+              leading: Icon(Icons.info_outline, color: kCream),
+              title: Text('نسخه ۱٫۰٫۲', style: TextStyle(color: kCream)),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -1155,12 +1223,6 @@ class _HomePageState extends State<HomePage> {
               _goldButton('اسکن و شناسایی', folder == null ? null : scan),
             ],
           ),
-          if (folder != null &&
-              File('$folder/_musicfixer_backup/tags_backup.json')
-                  .existsSync()) ...[
-            const SizedBox(height: 12),
-            _ghostButton('بازگردانی از بکاپ', restore),
-          ],
           if (message != null) ...[
             const SizedBox(height: 18),
             Text(message!, style: const TextStyle(color: kUnknown)),
