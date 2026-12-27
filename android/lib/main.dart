@@ -1,3 +1,5 @@
+// TuneTag — Copyright (C) 2026 Matin Zahedi
+// Licensed under the GNU General Public License v3.0; see LICENSE.
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';

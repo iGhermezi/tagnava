@@ -1,3 +1,5 @@
+// TuneTag — Copyright (C) 2026 Matin Zahedi
+// Licensed under the GNU General Public License v3.0; see LICENSE.
 // Pure-Dart audio tag IO for TuneTag Android.
 //
 // No Flutter, no pub packages: only dart:io / dart:convert / dart:typed_data.

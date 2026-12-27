@@ -1,4 +1,6 @@
 # -*- coding: utf-8 -*-
+# TuneTag — Copyright (C) 2026 Matin Zahedi
+# Licensed under the GNU General Public License v3.0; see LICENSE.
 """TuneTag — رابط گرافیکی دسکتاپ (PySide6).
 
 اجرا: python gui.py
