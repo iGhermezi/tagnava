@@ -1050,6 +1050,8 @@ class ApplyWorker(QThread):
                         bits.append("کاور")
                     if d.get("with_lyrics"):
                         bits.append("متن آهنگ")
+                    if d.get("renamed"):
+                        bits.append("تغییر نام")
                 self.item_done.emit(i, True, " + ".join(bits))
             else:
                 result["failed"] += 1

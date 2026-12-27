@@ -1107,7 +1107,7 @@ def apply_rows(folder, rows, progress=None, stage=None):
     folder = Path(folder)
     backup = _read_backup(folder)
     result = {"applied": 0, "with_lyrics": 0, "with_cover": 0,
-              "errors": []}
+              "renamed": 0, "errors": []}
     for i, row in enumerate(rows, 1):
         path = Path(row["path"])
         meta = row["proposal"]
@@ -1143,6 +1143,24 @@ def apply_rows(folder, rows, progress=None, stage=None):
                       else "نوشتن تگ روی فایل", row)
             _write_tags(path, fmt, meta, cover, lyrics,
                         clear_missing=cleaned)
+            # تغییر نام خودکار: Artist - Title (فقط نام لاتین)
+            new_name = plan_rename(row)
+            if new_name and new_name != path.name:
+                if stage:
+                    stage("تغییر نام فایل", row)
+                base, ext = os.path.splitext(new_name)
+                candidate, n = new_name, 2
+                while (folder / candidate).exists() and \
+                        candidate.lower() != path.name.lower():
+                    candidate = f"{base} ({n}){ext}"
+                    n += 1
+                path.rename(folder / candidate)
+                if path.name in backup:
+                    backup[candidate] = backup.pop(path.name)
+                    _write_backup(folder, backup)
+                row["file"] = candidate
+                row["path"] = str(folder / candidate)
+                result["renamed"] += 1
             result["applied"] += 1
             if lyrics:
                 result["with_lyrics"] += 1
@@ -1236,6 +1254,8 @@ def rename_rows(folder, rows):
                 candidate.lower() != row["file"].lower():
             candidate = f"{base} ({n}){ext}"
             n += 1
+        if candidate == row["file"]:
+            continue
         taken.add(candidate.lower())
         plan.append({"from": row["file"], "to": candidate})
     # دو مرحله‌ای تا اسم‌های جابه‌جا شونده تداخل نکنند

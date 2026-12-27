@@ -47,6 +47,8 @@ jobs:
       - name: Analyze
         working-directory: android
         run: flutter analyze --no-fatal-infos --no-fatal-warnings
+      - name: Install ffmpeg for tests
+        run: sudo apt-get update && sudo apt-get install -y ffmpeg
       - name: Test
         working-directory: android
         run: flutter test

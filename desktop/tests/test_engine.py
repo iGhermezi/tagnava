@@ -83,9 +83,11 @@ def main():
     assert [s for s, _ in stage_calls[:4]] == [
         "گرفتن بکاپ از تگ فعلی", "دانلود کاور آلبوم",
         "پیدا کردن متن آهنگ", "نوشتن تگ روی فایل"], stage_calls
-    assert len(stage_calls) == 16, stage_calls
+    assert len(stage_calls) == 20, stage_calls  # + تغییر نام خودکار
     print("apply progress/stage callbacks OK")
-    for name in infos:
+    assert res["renamed"] == 4, res
+    for row in rows:
+        name = row["file"]
         info = engine.read_file_info(tmp / name)
         assert engine.unwrap(info["artist"]) == "New Artist", (name, info)
         assert engine.unwrap(info["title"]) == "New Title", (name, info)
@@ -96,19 +98,20 @@ def main():
     # بازگردانی
     res = engine.restore_backup(tmp)
     assert res["restored"] == 4 and not res["errors"], res
-    for name in infos:
+    for row in rows:
+        name = row["file"]
         info = engine.read_file_info(tmp / name)
         assert "Old Artist" in engine.unwrap(info["artist"]), (name, info)
         assert not info["has_cover"] and not info["has_lyrics"], (name, info)
     print("restore OK")
 
-    # تغییر نام (لاتین + پسوند نسخه + اصلاح پسوند اشتباه)
-    res = engine.rename_rows(tmp, rows)
-    assert res["renamed"] == 4 and not res["errors"], res
+    # تغییر نام خودکار در اعمال انجام شده (لاتین + پسوند نسخه)
     names = sorted(p.name for p in tmp.iterdir() if p.is_file())
     assert "New Artist - New Title (Piano Version).mp3" in names, names
     assert any(n.endswith(".m4a") for n in names), names
-    assert (tmp / engine.BACKUP_DIRNAME / "rename_log.json").exists()
+    # تغییر نام دستی بعدش چیزی برای عوض‌کردن ندارد
+    res = engine.rename_rows(tmp, rows)
+    assert res["renamed"] == 0 and not res["errors"], res
     print("rename OK:", names)
     print("ALL TESTS PASSED")
 

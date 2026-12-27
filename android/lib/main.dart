@@ -714,6 +714,29 @@ class _HomePageState extends State<HomePage> {
           },
           cover: cover, lyrics: lyrics, clearMissing: cleaned,
         );
+        // تغییر نام خودکار: Artist - Title (فقط نام لاتین)
+        var renamed = false;
+        final newName = planRename(row);
+        if (newName != null && newName != row.file) {
+          setState(() => currentStage = 'تغییر نام فایل');
+          final dot = newName.lastIndexOf('.');
+          final base = newName.substring(0, dot);
+          final ext = newName.substring(dot);
+          var candidate = newName, n = 2;
+          while (await File('$folder/$candidate').exists() &&
+              candidate.toLowerCase() != row.file.toLowerCase()) {
+            candidate = '$base ($n)$ext';
+            n++;
+          }
+          await File(row.path).rename('$folder/$candidate');
+          if (backup.containsKey(row.file)) {
+            backup[candidate] = backup.remove(row.file);
+            await _backupFile.writeAsString(jsonEncode(backup));
+          }
+          row.path = '$folder/$candidate';
+          row.file = candidate;
+          renamed = true;
+        }
         appliedCount++;
         if (cover != null) coverCount++;
         if (lyrics != null) lyricsCount++;
@@ -721,7 +744,7 @@ class _HomePageState extends State<HomePage> {
         row.selected = false;
         applyNotes[row.path] = cleaned
             ? 'واترمارک تمیز شد'
-            : 'تگ رسمی نوشته شد${cover != null ? ' + کاور' : ''}${lyrics != null ? ' + متن آهنگ' : ''}';
+            : 'تگ رسمی نوشته شد${cover != null ? ' + کاور' : ''}${lyrics != null ? ' + متن آهنگ' : ''}${renamed ? ' + تغییر نام' : ''}';
       } catch (e) {
         applyErrors.add('${row.file}: $e');
         applyNotes[row.path] = 'ناموفق';
