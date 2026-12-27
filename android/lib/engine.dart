@@ -48,10 +48,10 @@ class Candidate {
     Map<String, double>? scores,
   }) : scores = scores ?? <String, double>{};
 
-  Candidate copyWith({String? genre, String? year, String? album}) {
+  Candidate copyWith({String? genre, String? year, String? album, String? title}) {
     return Candidate(
       artist: artist,
-      title: title,
+      title: title ?? this.title,
       album: album ?? this.album,
       year: year ?? this.year,
       genre: genre ?? this.genre,
@@ -481,12 +481,39 @@ double sim(String? a, String? b) {
 // تشخیص ریمیکس / میکس / پادکست (دست‌نخورده می‌مانند)
 // ---------------------------------------------------------------------------
 final RegExp mixRe = RegExp(
-  '(remix|mashup|slowed|reverb|sped[\\s-]?up|bass[\\s-]?boosted|'
-  'nightcore|podcast|1\\s?hour|one hour|dj\\s|dj-|non[\\s-]?stop|'
+  '(remix|mashup|podcast|1\\s?hour|one hour|dj\\s|dj-|non[\\s-]?stop|'
   'megamix|mixtape|ریمیکس|پادکست|میکس|مش\u200Cآپ|مشاپ)',
   caseSensitive: false,
 );
 final RegExp MIX_RE = mixRe;
+
+// نسخه‌های افکتی همان آهنگ‌اند (کند/تند/ریورب)، ریمیکس نیستند.
+final RegExp effectRe = RegExp(
+  r'(slowed|reverb|sped[\s-]?up|bass[\s-]?boosted|nightcore)',
+  caseSensitive: false,
+);
+
+/// «Song (Slowed + Reverb)» -> («Song», «Slowed + Reverb»).
+(String, String) splitEffect(String title) {
+  var m = RegExp(
+          r'[\(\[]([^\(\)\[\]]*(?:slowed|reverb|sped[\s-]?up|bass[\s-]?boosted|nightcore)[^\(\)\[\]]*)[\)\]]\s*$',
+          caseSensitive: false)
+      .firstMatch(title);
+  if (m != null) {
+    return (
+      title.substring(0, m.start).replaceAll(RegExp(r'[\s\-–—]+$'), ''),
+      m.group(1)!.trim()
+    );
+  }
+  m = RegExp(
+          r'\s[-–—]\s*([^-–—]*(?:slowed|reverb|sped[\s-]?up|bass[\s-]?boosted|nightcore)[^-–—]*)$',
+          caseSensitive: false)
+      .firstMatch(title);
+  if (m != null) {
+    return (title.substring(0, m.start).trim(), m.group(1)!.trim());
+  }
+  return (title, '');
+}
 
 final RegExp versionRe = RegExp(
   r'\b(live|remix|slowed|reverb|karaoke|cover|sped up|bass boosted|'
@@ -759,8 +786,9 @@ class Searcher {
 // ---------------------------------------------------------------------------
 
 /// برمی‌گرداند: ('certain'|'uncertain'|null, امتیازها)
-(String?, Map<String, double>) judge(
-    String artist, String title, double duration, Candidate cand) {
+(String?, Map<String, double>) judge(String artist, String title,
+    double duration, Candidate cand,
+    {bool effect = false}) {
   if (duration == 0 || cand.duration == 0) {
     return (null, <String, double>{});
   }
@@ -772,6 +800,18 @@ class Searcher {
     'artist_sim': _roundTo(ars, 3),
     'dur_diff': _roundTo(durDiff, 1),
   };
+  if (effect) {
+    final ratio = duration / cand.duration;
+    if (artist.isNotEmpty && ts >= 0.90 && ars >= 0.85 &&
+        ratio >= 0.6 && ratio <= 1.7) {
+      return ('certain', scores);
+    }
+    if (ts >= 0.75 && (artist.isEmpty || ars >= 0.60) &&
+        ratio >= 0.55 && ratio <= 1.9) {
+      return ('uncertain', scores);
+    }
+    return (null, scores);
+  }
   // نسخه‌ی متفاوت (لایو/ریمیکس/کاور...) با آهنگ اصلی یکی نیست
   final candVer = versionRe
       .allMatches(cand.title)
@@ -856,9 +896,15 @@ Future<SongRow> matchRow(FileInfo info, Searcher searcher) async {
     return row;
   }
 
+  var (baseTitle, effect) = splitEffect(title);
+  if (effect.isEmpty && effectRe.hasMatch(info.file)) {
+    final stem = info.file.replaceAll(RegExp(r'\.[^.]+$'), '');
+    effect = splitEffect(stem.split(' - ').last).$2;
+  }
   final judged = <Candidate>[]; // tier و scores روی خود گزینه ست می‌شود
-  for (final cand in await searcher.itunesCandidates(artist, title)) {
-    final (tier, scores) = judge(artist, title, duration, cand);
+  for (final cand in await searcher.itunesCandidates(artist, baseTitle)) {
+    final (tier, scores) =
+        judge(artist, baseTitle, duration, cand, effect: effect.isNotEmpty);
     if (tier != null) {
       judged.add(_copyCandidate(cand)
         ..tier = tier
@@ -866,8 +912,10 @@ Future<SongRow> matchRow(FileInfo info, Searcher searcher) async {
     }
   }
   if (!judged.any((c) => c.tier == 'certain')) {
-    for (final cand in await searcher.musicbrainzCandidates(artist, title)) {
-      final (tier, scores) = judge(artist, title, duration, cand);
+    for (final cand
+        in await searcher.musicbrainzCandidates(artist, baseTitle)) {
+      final (tier, scores) = judge(artist, baseTitle, duration, cand,
+          effect: effect.isNotEmpty);
       if (tier != null) {
         judged.add(_copyCandidate(cand)
           ..tier = tier
@@ -923,6 +971,9 @@ Future<SongRow> matchRow(FileInfo info, Searcher searcher) async {
     final best = certain[0];
     final cleanedAlbum = cleanAlbum(best.album, best.artist, best.title);
     final cand = best.copyWith(
+      title: effect.isNotEmpty && !effectRe.hasMatch(best.title)
+          ? '${best.title} ($effect)'
+          : null,
       genre: best.genre.isEmpty ? cleanGenre(info.genre) : null,
       year: best.year.isEmpty ? cleanYear(info.year) : null,
       album: cleanedAlbum.isNotEmpty ? cleanedAlbum : best.album,
@@ -935,6 +986,10 @@ Future<SongRow> matchRow(FileInfo info, Searcher searcher) async {
   if (sorted.isNotEmpty) {
     row.status = 'uncertain';
     row.proposal = _copyCandidate(sorted[0]);
+    if (effect.isNotEmpty && !effectRe.hasMatch(row.proposal!.title)) {
+      row.proposal =
+          row.proposal!.copyWith(title: '${row.proposal!.title} ($effect)');
+    }
     row.note = 'گزینه پیدا شد ولی یک نشانه نمی\u200Cخواند؛ خودت انتخاب کن';
     return row;
   }

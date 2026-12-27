@@ -1,6 +1,8 @@
 package com.tunetag.tunetag;
 
 import android.Manifest;
+import android.media.MediaScannerConnection;
+import java.util.List;
 import android.content.Intent;
 import android.net.Uri;
 import android.os.Build;
@@ -82,6 +84,14 @@ public class MainActivity extends FlutterActivity {
                         intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
                         startActivity(intent);
                     } catch (Exception ignored) {}
+                    result.success(null);
+                } else if (call.method.equals("scanMedia")) {
+                    // به اندروید خبر بده فایل‌ها عوض/جابه‌جا شدن تا Samsung Music ببینتشون
+                    List<String> paths = call.argument("paths");
+                    if (paths != null && !paths.isEmpty()) {
+                        MediaScannerConnection.scanFile(
+                            this, paths.toArray(new String[0]), null, null);
+                    }
                     result.success(null);
                 } else {
                     result.notImplemented();

@@ -932,6 +932,7 @@ class CoverWorker(QThread):
 
 class ScanWorker(QThread):
     progress = Signal(int, int, str)
+    row_found = Signal(dict)
     done = Signal(list)
     failed = Signal(str, bool)  # متن خطا، خطای شبکه است؟
 
@@ -958,7 +959,9 @@ class ScanWorker(QThread):
             for info in infos:
                 if info["file"] in done_files:
                     continue  # از چک‌پوینت آمده؛ دوباره شناسایی نمی‌شود
-                rows.append(engine.match_row(info, searcher))
+                row = engine.match_row(info, searcher)
+                rows.append(row)
+                self.row_found.emit(row)
                 self.progress.emit(len(rows), len(infos),
                                    "شناسایی آهنگ‌ها…")
                 if len(rows) % engine.CHECKPOINT_EVERY == 0:
@@ -1685,10 +1688,17 @@ class MainWindow(QMainWindow):
 
     # ------------------------------------------------------------- actions
     def pick_folder(self):
-        folder = QFileDialog.getExistingDirectory(
-            self, "پوشه‌ی موزیک را انتخاب کن", self.folder or "")
-        if folder:
-            self.folder_edit.setText(folder)
+        # دیالوگ داخلی Qt تا فایل‌های صوتی هم دیده شوند، نه فقط پوشه‌ها
+        dialog = QFileDialog(self, "پوشه‌ی موزیک را انتخاب کن",
+                             self.folder or "")
+        dialog.setFileMode(QFileDialog.Directory)
+        dialog.setOption(QFileDialog.ShowDirsOnly, False)
+        dialog.setOption(QFileDialog.DontUseNativeDialog, True)
+        dialog.setNameFilter("آهنگ‌ها (*.mp3 *.m4a *.flac)")
+        if dialog.exec():
+            selected = dialog.selectedFiles()
+            if selected:
+                self.folder_edit.setText(selected[0])
 
     def _ask_resume(self):
         box = QMessageBox(self)
@@ -1737,10 +1747,18 @@ class MainWindow(QMainWindow):
         self.worker = ScanWorker(
             folder, resume_rows=resume_rows,
             duplicates=self.dup_toggle.isChecked())
+        self.rows = list(resume_rows or [])
         self.worker.progress.connect(self._on_progress)
+        self.worker.row_found.connect(self._on_row_found)
         self.worker.done.connect(self._on_scan_done)
         self.worker.failed.connect(self._on_scan_failed)
         self.worker.start()
+
+    def _on_row_found(self, row):
+        # آهنگ‌ها حین اسکن یکی‌یکی توی جدول ظاهر می‌شوند
+        self.rows.append(row)
+        self.center_spinner.setVisible(False)
+        self.render_rows(self.rows)
 
     def _on_progress(self, done, total, phase):
         self.phase.setText(f"{phase} {done} از {total}" if total else phase)

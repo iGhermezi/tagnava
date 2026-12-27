@@ -120,13 +120,18 @@ Future<void> _atomicWrite(String path, Uint8List bytes) async {
       File('$path.tunetag-tmp-$pid-${DateTime.now().microsecondsSinceEpoch}');
   try {
     await tmp.writeAsBytes(bytes, flush: true);
+    if (await tmp.length() != bytes.length) {
+      throw const FileSystemException('نوشتن فایل ناقص ماند');
+    }
     try {
       await tmp.rename(path);
     } on FileSystemException {
-      // Some platforms refuse rename-over-existing; fall back.
-      final dest = File(path);
-      if (await dest.exists()) await dest.delete();
-      await tmp.rename(path);
+      // هرگز فایل اصلی را اول پاک نکن؛ روی همان فایل کپی کن.
+      await tmp.copy(path);
+      await tmp.delete();
+    }
+    if (!await File(path).exists() || await File(path).length() == 0) {
+      throw const FileSystemException('فایل بعد از نوشتن پیدا نشد');
     }
   } catch (_) {
     try {

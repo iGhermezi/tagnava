@@ -367,6 +367,16 @@ class _HomePageState extends State<HomePage> {
     rows = ((cp['rows'] ?? []) as List)
         .map((e) => rowFromJson(e as Map<String, dynamic>))
         .toList();
+    // محافظ: اگر آهنگ‌های چک‌پوینت مال پوشه‌ی دیگری‌اند، ادامه نده
+    if (folder == null ||
+        rows.any((r) => File(r.path).parent.path != folder)) {
+      await _clearCheckpoint();
+      if (mounted) {
+        setState(() => message =
+            'کار قبلی با پوشه‌ی انتخاب‌شده نمی‌خواند؛ از اول اسکن کن');
+      }
+      return;
+    }
     appliedPaths
       ..clear()
       ..addAll(((cp['appliedPaths'] ?? []) as List).cast<String>());
@@ -379,7 +389,7 @@ class _HomePageState extends State<HomePage> {
       coverCount = cp['coverCount'] ?? 0;
       lyricsCount = cp['lyricsCount'] ?? 0;
       applyErrors = ((cp['applyErrors'] ?? []) as List).cast<String>();
-      deleteDuplicates = cp['deleteDuplicates'] ?? false;
+      deleteDuplicates = false; // از چک‌پوینت برنمی‌گردد؛ فقط تیک دستی
       duplicatePaths
         ..clear()
         ..addAll(((cp['duplicatePaths'] ?? []) as List).cast<String>());
@@ -459,6 +469,12 @@ class _HomePageState extends State<HomePage> {
   // ---------------------------------------------------------------- folder
   static const _channel = MethodChannel('tunetag/storage');
 
+  Future<void> _scanMedia(List<String> paths) async {
+    try {
+      await _channel.invokeMethod('scanMedia', {'paths': paths});
+    } catch (_) {}
+  }
+
   Future<void> _serviceStart(String title) async {
     try {
       await _channel.invokeMethod('startService',
@@ -527,10 +543,19 @@ class _HomePageState extends State<HomePage> {
 
   Future<void> scan({bool resume = false}) async {
     if (folder == null) return;
+    if (folder == '/storage/emulated/0' || folder == '/storage/emulated/0/') {
+      setState(() =>
+          message = 'پوشه‌ی اصلی گوشی را نمی‌شود اسکن کرد؛ پوشه‌ی آهنگ‌ها را انتخاب کن');
+      return;
+    }
     final doneNames = resume ? rows.map((r) => r.file).toSet() : <String>{};
     setState(() {
       phase = Phase.scanning;
-      if (!resume) rows = [];
+      if (!resume) {
+        rows = [];
+        deleteDuplicates = false; // هر اسکن تازه، حذف تکراری خاموش
+        duplicatePaths.clear();
+      }
       appliedPaths.clear();
       applyFinished = false;
       scanProgress = 0;
@@ -598,6 +623,7 @@ class _HomePageState extends State<HomePage> {
         final row = await matchRow(info, searcher);
         row.selected = row.status == 'certain';
         out.add(row);
+        if (mounted) setState(() => rows = List.of(out));
         if (out.length % 30 == 0) {
           rows = List.of(out);
           await _saveCheckpoint('scan');
@@ -643,6 +669,12 @@ class _HomePageState extends State<HomePage> {
   }
 
   Future<void> startApply() async {
+    // محافظ: فقط آهنگ‌های داخل پوشه‌ی انتخاب‌شده دست می‌خورند
+    if (rows.any((r) => File(r.path).parent.path != folder)) {
+      setState(() => message =
+          'بعضی آهنگ‌ها مال این پوشه نیستند؛ از اول اسکن کن');
+      return;
+    }
     queue = rows.where((r) => r.selected && r.proposal != null).toList();
     if (queue.isEmpty &&
         !(deleteDuplicates && duplicatePaths.isNotEmpty)) return;
@@ -693,6 +725,8 @@ class _HomePageState extends State<HomePage> {
             'lyrics': tag.lyrics,
           };
           await _backupFile.parent.create(recursive: true);
+          final nomedia = File('${_backupFile.parent.path}/.nomedia');
+          if (!await nomedia.exists()) await nomedia.create();
           await _backupFile.writeAsString(jsonEncode(backup));
         }
         final cleaned = meta.via == 'تگ فعلی تمیز‌شده';
@@ -702,8 +736,9 @@ class _HomePageState extends State<HomePage> {
           cover = await fetchCover(meta.artworkUrl);
         }
         setState(() => currentStage = 'پیدا کردن متن آهنگ');
-        var lyrics = await fetchLyrics(
-            meta.artist, meta.title, row.duration, meta.album);
+        final (lyricTitle, lyricEffect) = splitEffect(meta.title);
+        var lyrics = await fetchLyrics(meta.artist, lyricTitle,
+            lyricEffect.isNotEmpty ? 0 : row.duration, meta.album);
         if (lyrics == null) {
           final existing = (backup[row.file]?['lyrics'] ?? '') as String;
           if (existing.isNotEmpty && !isRealLyrics(existing)) {
@@ -728,18 +763,22 @@ class _HomePageState extends State<HomePage> {
           final dot = newName.lastIndexOf('.');
           final base = newName.substring(0, dot);
           final ext = newName.substring(dot);
+          final dir = File(row.path).parent.path;
           var candidate = newName, n = 2;
-          while (await File('$folder/$candidate').exists() &&
+          while (await File('$dir/$candidate').exists() &&
               candidate.toLowerCase() != row.file.toLowerCase()) {
             candidate = '$base ($n)$ext';
             n++;
           }
-          await File(row.path).rename('$folder/$candidate');
+          await File(row.path).rename('$dir/$candidate');
+          if (!await File('$dir/$candidate').exists()) {
+            throw Exception('تغییر نام ناموفق بود');
+          }
           if (backup.containsKey(row.file)) {
             backup[candidate] = backup.remove(row.file);
             await _backupFile.writeAsString(jsonEncode(backup));
           }
-          row.path = '$folder/$candidate';
+          row.path = '${File(row.path).parent.path}/$candidate';
           row.file = candidate;
           renamed = true;
         }
@@ -765,7 +804,7 @@ class _HomePageState extends State<HomePage> {
     }
     if (!cancelled && deleteDuplicates && duplicatePaths.isNotEmpty) {
       _detectDuplicates();
-      for (final path in duplicatePaths) {
+      for (final path in duplicatePaths.where((p) => File(p).parent.path == folder)) {
         final file = File(path);
         try {
           if (!await file.exists()) continue;
@@ -775,9 +814,20 @@ class _HomePageState extends State<HomePage> {
           _serviceUpdate('در حال اعمال تغییرات', 'حذف تکراری‌ها', 100);
           final dupDir = Directory('$folder/_musicfixer_backup/duplicates');
           await dupDir.create(recursive: true);
-          final name = path.split('/').last;
-          await file.copy('${dupDir.path}/$name');
-          await file.delete();
+          var name = path.split('/').last;
+          var dest = File('${dupDir.path}/$name');
+          var n = 2;
+          while (await dest.exists()) {
+            final dot = name.lastIndexOf('.');
+            dest = File(
+                '${dupDir.path}/${name.substring(0, dot)} ($n)${name.substring(dot)}');
+            n++;
+          }
+          // انتقال به بکاپ، نه حذف: فایل همیشه یک جا وجود دارد.
+          await file.rename(dest.path);
+          if (!await dest.exists()) {
+            throw Exception('انتقال تکراری به بکاپ ناموفق بود');
+          }
           deletedCount++;
           appliedPaths.add(path);
         } catch (e) {
@@ -785,6 +835,10 @@ class _HomePageState extends State<HomePage> {
         }
       }
     }
+    await _scanMedia([
+      ...appliedPaths,
+      ...rows.map((r) => r.path),
+    ]);
     if (!cancelled) await _clearCheckpoint();
     await _serviceStop(
         doneTitle: cancelled ? 'تغییرات نیمه‌کاره ماند' : 'تغییرات تمام شد',
@@ -848,6 +902,11 @@ class _HomePageState extends State<HomePage> {
         }
       }
     } catch (_) {}
+    await _scanMedia(Directory(folder!)
+        .listSync()
+        .whereType<File>()
+        .map((f) => f.path)
+        .toList());
     if (!mounted) return;
     setState(() {
       appliedPaths.clear();
@@ -859,6 +918,11 @@ class _HomePageState extends State<HomePage> {
   }
 
   Future<void> renameSelected() async {
+    if (rows.any((r) => File(r.path).parent.path != folder)) {
+      setState(() => message =
+          'بعضی آهنگ‌ها مال این پوشه نیستند؛ از اول اسکن کن');
+      return;
+    }
     final selected = rows.where((r) => r.proposal != null).toList();
     final taken = Directory(folder!)
         .listSync()
@@ -903,6 +967,7 @@ class _HomePageState extends State<HomePage> {
         await tmp.rename(row.path);
       }
     }
+    await _scanMedia(rows.map((r) => r.path).toList());
     if (!mounted) return;
     setState(() => message = errors.isEmpty
         ? '${faNum(renamed)} فایل تغییر نام داده شد.'
@@ -936,13 +1001,17 @@ class _HomePageState extends State<HomePage> {
     if (deleteBackup && folder != null) {
       try {
         final d = Directory('$folder/_musicfixer_backup');
-        if (await d.exists()) await d.delete(recursive: true);
+        // فقط پوشه‌ی بکاپ خود برنامه، با فایل بکاپ داخلش
+        if (d.path.endsWith('/_musicfixer_backup') &&
+            await File('${d.path}/tags_backup.json').exists()) {
+          await d.delete(recursive: true);
+        }
       } catch (_) {}
     }
     if (!mounted) return;
     setState(() {
       phase = Phase.empty;
-      folder = null;
+      // پوشه می‌ماند تا بازگردانی از بکاپ همیشه در دسترس باشد
       rows = [];
       queue = [];
       appliedPaths.clear();
@@ -1086,6 +1155,12 @@ class _HomePageState extends State<HomePage> {
               _goldButton('اسکن و شناسایی', folder == null ? null : scan),
             ],
           ),
+          if (folder != null &&
+              File('$folder/_musicfixer_backup/tags_backup.json')
+                  .existsSync()) ...[
+            const SizedBox(height: 12),
+            _ghostButton('بازگردانی از بکاپ', restore),
+          ],
           if (message != null) ...[
             const SizedBox(height: 18),
             Text(message!, style: const TextStyle(color: kUnknown)),
@@ -1099,7 +1174,6 @@ class _HomePageState extends State<HomePage> {
     return Padding(
       padding: const EdgeInsets.all(24),
       child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
         children: [
           Text('${faNum((scanProgress * 100).round())}٪',
               style: const TextStyle(
@@ -1116,6 +1190,31 @@ class _HomePageState extends State<HomePage> {
           Text(scanStatus,
               textDirection: TextDirection.ltr,
               style: const TextStyle(color: kMuted)),
+          const SizedBox(height: 16),
+          Expanded(
+            child: ListView.builder(
+              itemCount: rows.length,
+              itemBuilder: (context, i) {
+                final r = rows[rows.length - 1 - i];
+                return ListTile(
+                  dense: true,
+                  leading: Container(
+                    width: 10, height: 10,
+                    decoration: BoxDecoration(
+                        color: statusColor[r.status],
+                        shape: BoxShape.circle),
+                  ),
+                  title: Text(r.file,
+                      textDirection: TextDirection.ltr,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(color: kCream, fontSize: 13)),
+                  subtitle: Text(statusLabel[r.status] ?? r.status,
+                      style: const TextStyle(color: kMuted, fontSize: 12)),
+                );
+              },
+            ),
+          ),
         ],
       ),
     );
@@ -1705,23 +1804,26 @@ class _FolderBrowserState extends State<FolderBrowser> {
     }
   }
 
-  int _audioCount() {
+  List<File> _audioFiles() {
     try {
       return Directory(current)
           .listSync()
           .whereType<File>()
           .where((f) => ['.mp3', '.m4a', '.flac']
               .any((e) => f.path.toLowerCase().endsWith(e)))
-          .length;
+          .toList()
+        ..sort((a, b) => a.path.toLowerCase().compareTo(b.path.toLowerCase()));
     } catch (_) {
-      return 0;
+      return [];
     }
   }
+
 
   @override
   Widget build(BuildContext context) {
     final dirs = _dirs();
-    final count = _audioCount();
+    final audios = _audioFiles();
+    final count = audios.length;
     return Scaffold(
       backgroundColor: kBg,
       appBar: AppBar(
@@ -1747,17 +1849,30 @@ class _FolderBrowserState extends State<FolderBrowser> {
             ),
           Expanded(
             child: ListView.builder(
-              itemCount: dirs.length,
+              itemCount: dirs.length + audios.length,
               itemBuilder: (_, i) {
-                final d = dirs[i];
-                final name =
-                    d.uri.pathSegments.where((e) => e.isNotEmpty).last;
+                if (i < dirs.length) {
+                  final d = dirs[i];
+                  final name =
+                      d.uri.pathSegments.where((e) => e.isNotEmpty).last;
+                  return ListTile(
+                    leading: const Icon(Icons.folder, color: kGold),
+                    title: Text(name,
+                        textDirection: TextDirection.ltr,
+                        style: const TextStyle(color: kCream)),
+                    onTap: () => setState(() => current = d.path),
+                  );
+                }
+                final f = audios[i - dirs.length];
                 return ListTile(
-                  leading: const Icon(Icons.folder, color: kGold),
-                  title: Text(name,
+                  dense: true,
+                  leading:
+                      const Icon(Icons.music_note, color: kMuted, size: 20),
+                  title: Text(f.uri.pathSegments.last,
                       textDirection: TextDirection.ltr,
-                      style: const TextStyle(color: kCream)),
-                  onTap: () => setState(() => current = d.path),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(color: kMuted, fontSize: 13)),
                 );
               },
             ),

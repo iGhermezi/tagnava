@@ -248,10 +248,28 @@ def sim(a, b):
 # تشخیص ریمیکس / میکس / پادکست (دست‌نخورده می‌مانند)
 # ---------------------------------------------------------------------------
 MIX_RE = re.compile(
-    r"(remix|mashup|slowed|reverb|sped[\s-]?up|bass[\s-]?boosted|"
-    r"nightcore|podcast|1\s?hour|one hour|dj\s|dj-|non[\s-]?stop|"
+    r"(remix|mashup|podcast|1\s?hour|one hour|dj\s|dj-|non[\s-]?stop|"
     r"megamix|mixtape|ریمیکس|پادکست|میکس|مش‌آپ|مشاپ)",
     re.I)
+# نسخه‌های افکتی همان آهنگ‌اند (کند/تند/ریورب): خواننده و اسم معلوم است،
+# فقط مدت با نسخه‌ی اصلی فرق دارد. این‌ها ریمیکس نیستند و درست می‌شوند.
+EFFECT_RE = re.compile(
+    r"(slowed|reverb|sped[\s-]?up|bass[\s-]?boosted|nightcore)", re.I)
+
+
+def split_effect(title):
+    """«Song (Slowed + Reverb)» -> («Song», «Slowed + Reverb»)."""
+    m = re.search(r"[\(\[]([^\(\)\[\]]*(?:slowed|reverb|sped[\s-]?up|"
+                  r"bass[\s-]?boosted|nightcore)[^\(\)\[\]]*)[\)\]]\s*$",
+                  title, re.I)
+    if m:
+        return title[:m.start()].strip(" -–—"), m.group(1).strip()
+    m = re.search(r"\s[-–—]\s*([^-–—]*(?:slowed|reverb|sped[\s-]?up|"
+                  r"bass[\s-]?boosted|nightcore)[^-–—]*)$", title, re.I)
+    if m:
+        return title[:m.start()].strip(), m.group(1).strip()
+    return title, ""
+
 VERSION_RE = re.compile(
     r"\b(live|remix|slowed|reverb|karaoke|cover|sped up|bass boosted|"
     r"instrumental|acoustic|piano version|radio edit|extended)\b", re.I)
@@ -462,7 +480,7 @@ class Searcher:
 # ---------------------------------------------------------------------------
 # داوری تطابق: سطح اطمینان
 # ---------------------------------------------------------------------------
-def judge(artist, title, duration, cand):
+def judge(artist, title, duration, cand, effect=False):
     """برمی‌گرداند: ('certain'|'uncertain'|None, امتیازها)"""
     if not duration or not cand.get("duration"):
         return None, {}
@@ -471,6 +489,16 @@ def judge(artist, title, duration, cand):
     ars = sim(artist, cand["artist"]) if artist else 0.0
     scores = {"title_sim": round(ts, 3), "artist_sim": round(ars, 3),
               "dur_diff": round(dur_diff, 1)}
+    if effect:
+        # نسخه‌ی افکتی: مدت عمداً با اصلی فرق دارد (کندتر/تندتر)،
+        # پس به‌جای اختلاف ثانیه‌ای، نسبت مدت داور است.
+        ratio = duration / cand["duration"]
+        if artist and ts >= 0.90 and ars >= 0.85 and 0.6 <= ratio <= 1.7:
+            return "certain", scores
+        if ts >= 0.75 and (not artist or ars >= 0.60) \
+                and 0.55 <= ratio <= 1.9:
+            return "uncertain", scores
+        return None, scores
     # نسخه‌ی متفاوت (لایو/ریمیکس/کاور...) با آهنگ اصلی یکی نیست
     cand_ver = set(m.group(1).lower()
                    for m in VERSION_RE.finditer(cand["title"]))
@@ -520,14 +548,20 @@ def match_row(info, searcher):
         base["note"] = "سرنخ کافی نیست"
         return base
 
+    base_title, effect = split_effect(title)
+    if not effect and EFFECT_RE.search(info["file"]):
+        _, effect = split_effect(
+            Path(info["file"]).stem.split(" - ", 1)[-1])
     judged = []  # (tier, cand, scores)
-    for cand in searcher.itunes_candidates(artist, title):
-        tier, scores = judge(artist, title, duration, cand)
+    for cand in searcher.itunes_candidates(artist, base_title):
+        tier, scores = judge(artist, base_title, duration, cand,
+                             effect=bool(effect))
         if tier:
             judged.append((tier, cand, scores))
     if not any(t == "certain" for t, _, _ in judged):
-        for cand in searcher.musicbrainz_candidates(artist, title):
-            tier, scores = judge(artist, title, duration, cand)
+        for cand in searcher.musicbrainz_candidates(artist, base_title):
+            tier, scores = judge(artist, base_title, duration, cand,
+                                 effect=bool(effect))
             if tier:
                 judged.append((tier, cand, scores))
 
@@ -559,6 +593,8 @@ def match_row(info, searcher):
 
     if certain:
         cand = dict(certain[0][1])
+        if effect and not EFFECT_RE.search(cand["title"]):
+            cand["title"] = f"{cand['title']} ({effect})"
         if not cand.get("genre"):
             cand["genre"] = clean_genre(info.get("genre"))
         if not cand.get("year"):
@@ -572,6 +608,8 @@ def match_row(info, searcher):
     if uniq:
         base["status"] = "uncertain"
         base["proposal"] = dict(uniq[0][1])
+        if effect and not EFFECT_RE.search(base["proposal"]["title"]):
+            base["proposal"]["title"] += f" ({effect})"
         base["note"] = "گزینه پیدا شد ولی یک نشانه نمی‌خواند؛ خودت انتخاب کن"
         return base
     # منبع رسمی پیدا نشد: پیشنهاد تمیزکردن تگ فعلی (نامطمئن، انتخاب با کاربر)
@@ -1154,9 +1192,12 @@ def apply_rows(folder, rows, progress=None, stage=None):
                 cover = fetch_cover(meta["artwork_url"])
             if stage:
                 stage("پیدا کردن متن آهنگ", row)
+            lyric_title, lyric_effect = split_effect(
+                meta.get("title", ""))
             lyrics = fetch_lyrics(meta.get("artist", ""),
-                                  meta.get("title", ""),
-                                  row.get("duration") or 0,
+                                  lyric_title,
+                                  0 if lyric_effect else
+                                  (row.get("duration") or 0),
                                   meta.get("album", ""))
             if lyrics is None:
                 existing = _extract_lyrics(path, fmt)
