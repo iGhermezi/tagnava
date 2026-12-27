@@ -1,0 +1,91 @@
+package com.tunetag.tunetag;
+
+import android.Manifest;
+import android.content.Intent;
+import android.net.Uri;
+import android.os.Build;
+import android.os.Environment;
+import android.provider.Settings;
+import io.flutter.embedding.android.FlutterActivity;
+import io.flutter.embedding.engine.FlutterEngine;
+import io.flutter.plugin.common.MethodChannel;
+
+public class MainActivity extends FlutterActivity {
+    @Override
+    public void configureFlutterEngine(FlutterEngine flutterEngine) {
+        super.configureFlutterEngine(flutterEngine);
+        new MethodChannel(flutterEngine.getDartExecutor().getBinaryMessenger(), "tunetag/storage")
+            .setMethodCallHandler((call, result) -> {
+                if (call.method.equals("hasAllFiles")) {
+                    result.success(Build.VERSION.SDK_INT < 30
+                        || Environment.isExternalStorageManager());
+                } else if (call.method.equals("requestAllFiles")) {
+                    if (Build.VERSION.SDK_INT >= 30
+                        && !Environment.isExternalStorageManager()) {
+                        Intent intent = new Intent(
+                            Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
+                            Uri.parse("package:" + getPackageName()));
+                        startActivity(intent);
+                    }
+                    result.success(null);
+                } else if (call.method.equals("startService")) {
+                    if (Build.VERSION.SDK_INT >= 33) {
+                        requestPermissions(
+                            new String[]{Manifest.permission.POST_NOTIFICATIONS}, 7);
+                    }
+                    Intent svc = new Intent(this, TuneTagService.class);
+                    svc.putExtra("title", (String) call.argument("title"));
+                    svc.putExtra("text", (String) call.argument("text"));
+                    svc.putExtra("percent", -1);
+                    if (Build.VERSION.SDK_INT >= 26) {
+                        startForegroundService(svc);
+                    } else {
+                        startService(svc);
+                    }
+                    result.success(null);
+                } else if (call.method.equals("updateNotification")) {
+                    Intent svc = new Intent(this, TuneTagService.class);
+                    svc.putExtra("title", (String) call.argument("title"));
+                    svc.putExtra("text", (String) call.argument("text"));
+                    Integer pct = call.argument("percent");
+                    svc.putExtra("percent", pct == null ? -1 : pct);
+                    if (Build.VERSION.SDK_INT >= 26) {
+                        startForegroundService(svc);
+                    } else {
+                        startService(svc);
+                    }
+                    result.success(null);
+                } else if (call.method.equals("stopService")) {
+                    stopService(new Intent(this, TuneTagService.class));
+                    String doneTitle = call.argument("doneTitle");
+                    if (doneTitle != null) {
+                        TuneTagService.showDone(this, doneTitle,
+                            (String) call.argument("doneText"));
+                    }
+                    result.success(null);
+                } else if (call.method.equals("openUrl")) {
+                    try {
+                        startActivity(new Intent(Intent.ACTION_VIEW,
+                            Uri.parse((String) call.argument("url"))));
+                    } catch (Exception ignored) {}
+                    result.success(null);
+                } else if (call.method.equals("openFolder")) {
+                    // نمایش نتایج: پوشه‌ی آهنگ‌ها در فایل‌منیجر باز می‌شود
+                    try {
+                        String path = (String) call.argument("path");
+                        String rel = path.replaceFirst("^/storage/emulated/0/?", "");
+                        Uri uri = Uri.parse(
+                            "content://com.android.externalstorage.documents/document/primary%3A"
+                            + Uri.encode(rel));
+                        Intent intent = new Intent(Intent.ACTION_VIEW);
+                        intent.setDataAndType(uri, "vnd.android.document/directory");
+                        intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                        startActivity(intent);
+                    } catch (Exception ignored) {}
+                    result.success(null);
+                } else {
+                    result.notImplemented();
+                }
+            });
+    }
+}

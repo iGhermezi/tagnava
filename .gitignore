@@ -1,0 +1,42 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# PyInstaller
+build/
+dist/
+*.spec
+
+# TuneTag runtime data
+search_cache.json
+_musicfixer_backup/
+*.muse-github-snapshot-sync.json
+*.muse-github-snapshot-sync.json.tmp-*
+
+# Android / Flutter
+.dart_tool/
+.flutter-plugins
+.flutter-plugins-dependencies
+.pub-cache/
+.pub/
+android/build/
+android/.gradle/
+android/local.properties
+*.iml
+.idea/
+
+# Signing keys and built packages — never commit these
+*.keystore
+*.jks
+key.properties
+*.apk
+*.aab
+*.idsig
+*.exe
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.vscode/

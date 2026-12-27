@@ -1,0 +1,1083 @@
+// موتور اصلاح تگ موزیک — پورت وفادارانه‌ی engine.py دسکتاپ (TuneTag)
+// به Dart خالص (بدون Flutter و بدون پکیج؛ فقط dart:io / dart:convert / dart:math).
+//
+// قانون اصلی: حدس ممنوع.
+// - سرنخ از تگ موجود (اولویت اول) و اسم فایل (اولویت دوم) ساخته می‌شود.
+// - جست‌وجو در iTunes و بعد MusicBrainz انجام می‌شود.
+// - مدت آهنگ داور نهایی است.
+// - فقط تطابقی «قطعی» است که همه‌ی نشانه‌ها با هم توافق داشته باشند؛
+//   بقیه «نامطمئن» می‌مانند و بدون انتخاب کاربر اعمال نمی‌شوند.
+import 'dart:convert';
+import 'dart:io';
+import 'dart:math' as math;
+
+const String userAgent = 'MusicFixer/1.0 (personal music library cleanup)';
+const Map<String, String> headers = {'User-Agent': userAgent};
+
+// ---------------------------------------------------------------------------
+// مدل‌ها
+// ---------------------------------------------------------------------------
+class Candidate {
+  String artist;
+  String title;
+  String album;
+  String year;
+  String genre;
+  String track;
+  String artworkUrl;
+  String sourceUrl;
+  String via;
+  double duration;
+  String tier;
+  Map<String, double> scores;
+
+  Candidate({
+    this.artist = '',
+    this.title = '',
+    this.album = '',
+    this.year = '',
+    this.genre = '',
+    this.track = '',
+    this.artworkUrl = '',
+    this.sourceUrl = '',
+    this.via = '',
+    this.duration = 0,
+    this.tier = '',
+    Map<String, double>? scores,
+  }) : scores = scores ?? <String, double>{};
+
+  Candidate copyWith({String? genre, String? year, String? album}) {
+    return Candidate(
+      artist: artist,
+      title: title,
+      album: album ?? this.album,
+      year: year ?? this.year,
+      genre: genre ?? this.genre,
+      track: track,
+      artworkUrl: artworkUrl,
+      sourceUrl: sourceUrl,
+      via: via,
+      duration: duration,
+      tier: tier,
+      scores: Map<String, double>.of(scores),
+    );
+  }
+}
+
+class FileInfo {
+  String file;
+  String path;
+  String ext;
+  String format;
+  double duration;
+  String? artist;
+  String? title;
+  String? album;
+  String? year;
+  String? genre;
+  String? track;
+  bool hasCover;
+  bool hasLyrics;
+  bool misnamed;
+  String error;
+
+  FileInfo({
+    this.file = '',
+    this.path = '',
+    this.ext = '',
+    this.format = '',
+    this.duration = 0,
+    this.artist,
+    this.title,
+    this.album,
+    this.year,
+    this.genre,
+    this.track,
+    this.hasCover = false,
+    this.hasLyrics = false,
+    this.misnamed = false,
+    this.error = '',
+  });
+}
+
+class SongRow {
+  String file;
+  String path;
+  String format;
+  double duration;
+  bool misnamed;
+  bool selected;
+  String oldArtist;
+  String oldTitle;
+  String oldAlbum;
+  String clueArtist;
+  String clueTitle;
+  String status; // certain / uncertain / cleaned / unknown / mix-skip
+  String note;
+  Candidate? proposal;
+  List<Candidate> candidates;
+
+  SongRow({
+    this.file = '',
+    this.path = '',
+    this.format = '',
+    this.duration = 0,
+    this.misnamed = false,
+    this.selected = false,
+    this.oldArtist = '',
+    this.oldTitle = '',
+    this.oldAlbum = '',
+    this.clueArtist = '',
+    this.clueTitle = '',
+    this.status = 'unknown',
+    this.note = '',
+    this.proposal,
+    List<Candidate>? candidates,
+  }) : candidates = candidates ?? <Candidate>[];
+}
+
+// ---------------------------------------------------------------------------
+// تمیزکردن واترمارک سایت‌های دانلود (برگرفته از اسکریپت اثبات‌شده‌ی قبلی)
+// ---------------------------------------------------------------------------
+const List<String> siteWords = [
+  'listen2music', 'sevilmusic', 'gandommusic', 'appahang', 'takmusics',
+  'takmusic', 'zardis', 'gahmusic', 'popmelo', 'behmelody', 'guitarmusics',
+  'guitarmusic', 'melodya', 'ashenadesignh', 'radiojavan', 'upmusic',
+  'musictaj', 'musicmarkazi', 'bibakmusic', 'cafehmusic', 'tabrizmusic',
+  'aimusicall', 'sultanmusic', 'limusic', 'darvishmusic', 'roadmusic',
+  'solahangs', 'shirazsong', 'cactusmusic', 'ahlemusic', 'mediahits',
+  'resanejavan', 'musiclazem', 'musicviral', 'bartarmusics',
+  'mokhtalefmusic', 'ahoramusic', 'my-ahangha', 'music-fa', 'musicdel',
+  'nicmusic', 'pm30music', 'musictag', 'ir-music', 'artmusic',
+  'musicbaran', 'nakaman', 'prymie', 'myteh-song', 'jenabmusic',
+  'delsa music', 'mehrabnews', 'y2mate', 'cactus',
+  'لیسن 2 موزیک', 'کافه موزیک', 'سایت مختلف موزیک', 'جناب موزیک', 'موزیکدل',
+  'نیک موزیک', 'ناجی موزیک', 'اهورا موزیک', 'سایت ناکامان', 'موزیک لازم',
+  'لیسـن', 'موزیک', 'بروزيک', 'بروزیک',
+];
+
+/// نام‌های پایتونی برای خواناییِ تطبیق با منبع.
+const List<String> SITE_WORDS = siteWords;
+
+final RegExp domainRe = RegExp(
+  r'(https?://\S+|www\.\S+|t\.me/\S+|\S+\.(ir|com|net|in|org|biz|eu|me)\b)',
+  caseSensitive: false,
+);
+final RegExp DOMAIN_RE = domainRe;
+
+/// معادل str.strip(chars) پایتون: حذف هر کاراکترِ مجموعه از دو سر رشته.
+String _stripChars(String s, String chars) {
+  final set = chars.runes.toSet();
+  final runes = s.runes.toList();
+  var start = 0;
+  var end = runes.length;
+  while (start < end && set.contains(runes[start])) {
+    start++;
+  }
+  while (end > start && set.contains(runes[end - 1])) {
+    end--;
+  }
+  return String.fromCharCodes(runes.sublist(start, end));
+}
+
+String unwrap(String? v) {
+  if (v == null || v.isEmpty) return '';
+  var s = v.trim();
+  final m = RegExp(r"^\['(.*)'\]$", dotAll: true).firstMatch(s) ??
+      RegExp(r'^\["(.*)"\]$', dotAll: true).firstMatch(s);
+  if (m != null) {
+    s = m.group(1)!;
+  }
+  return s.trim();
+}
+
+bool isSiteish(String? s) {
+  final str = s ?? '';
+  final low = str.toLowerCase();
+  return domainRe.hasMatch(str) ||
+      siteWords.any((w) => low.contains(w)) ||
+      str.contains('@');
+}
+
+String cleanText(String? s, [String kind = 'title']) {
+  var str = unwrap(s);
+  if (str.isEmpty) return '';
+  str = str.replaceAll(RegExp(r"\\+'"), "'").replaceAll('_', ' ');
+
+  str = str.replaceAllMapped(RegExp(r'[\[\(]([^\]\)]*)[\]\)]'), (m) {
+    final inner = m.group(1)!;
+    if (isSiteish(inner) ||
+        const ['320', '128', 'single', 'flac']
+            .contains(inner.trim().toLowerCase())) {
+      return ' ';
+    }
+    return m.group(0)!;
+  });
+  str = str.replaceAll(RegExp(r'\{[^}]*\}'), ' ');
+  for (final w in siteWords) {
+    str = str.replaceAll(
+        RegExp(RegExp.escape(w), caseSensitive: false), ' ');
+  }
+  str = str.replaceAll(domainRe, ' ');
+  str = str.replaceAll(
+      RegExp(r'\.(ir|com|net|in|org|biz|eu)\b', caseSensitive: false), ' ');
+  for (final sep in ['~', '|', '.:.:', '•']) {
+    if (str.contains(sep)) {
+      final idx = str.indexOf(sep);
+      final head = str.substring(0, idx);
+      final tail = str.substring(idx + sep.length);
+      if (isSiteish(tail) || tail.trim().isEmpty) {
+        str = head;
+      } else if (isSiteish(head)) {
+        str = tail;
+      }
+    }
+  }
+  for (final w in siteWords) {
+    str = str.replaceAll(
+        RegExp(RegExp.escape(w), caseSensitive: false), ' ');
+  }
+  if (kind == 'artist' || kind == 'genre') {
+    str = str.replaceAll(RegExp(r'\S*music\S*', caseSensitive: false), ' ');
+  }
+  str = str.replaceAll(RegExp(r'@\S+'), ' ');
+  str = str.replaceAll(RegExp(r'\b(320|128)\b'), ' ');
+  if (str.contains('?')) {
+    str = str.replaceAll(RegExp(r'[\?\s]*\?[\?\s]*'), ' ');
+  }
+  str = _stripChars(str, ' -–—~|.:♫🎈[]');
+  str = str.replaceAll(RegExp(r'\s+'), ' ').trim();
+  if (kind == 'title') {
+    str = str.replaceAll(RegExp(r'^\d{1,3}[\.\- ]+'), '');
+    str = str.replaceAll(RegExp(r'\s+-\s*$'), '');
+  }
+  if (kind == 'artist') {
+    str = str.replaceAll(
+        RegExp(r'^(telegram|rubika)\s*:?\s*', caseSensitive: false), '');
+    if (const ['unknown artist', 'unknown', '[unknown artist]', 'remix', 'lyra']
+        .contains(str.toLowerCase())) {
+      str = '';
+    }
+  }
+  return _stripChars(str, ' -–—~|.:♫[]');
+}
+
+String cleanAlbum(String? s, [String artist = '', String title = '']) {
+  var a = cleanText(s, 'album');
+  a = a.replaceAll(RegExp(r'\(\s*single\s*\)', caseSensitive: false), '');
+  a = a.replaceAll(RegExp(r'\s+single$', caseSensitive: false), '');
+  a = a.replaceAll(
+      RegExp(r'\s*-\s*persian music$', caseSensitive: false), '');
+  if (a.toLowerCase().contains('playlist')) {
+    return '';
+  }
+  a = _stripChars(a, ' -–—~|.:');
+  if (a.isEmpty ||
+      const ['single', 'xxxxxxx', 'album'].contains(a.toLowerCase()) ||
+      RegExp(r'^\d{4}$').hasMatch(a)) {
+    return '';
+  }
+  if (artist.isNotEmpty && a.toLowerCase() == artist.toLowerCase()) {
+    return '';
+  }
+  if (title.isNotEmpty && a.toLowerCase() == title.toLowerCase()) {
+    return '';
+  }
+  if (isSiteish(a)) {
+    return '';
+  }
+  return a;
+}
+
+String cleanGenre(String? s) {
+  final g = cleanText(s, 'genre');
+  if (g.isEmpty ||
+      isSiteish(g) ||
+      RegExp(r'^\d+$').hasMatch(g) ||
+      g == '؟' ||
+      g == '<unknown>') {
+    return '';
+  }
+  return g;
+}
+
+String cleanYear(String? s) {
+  final m = RegExp(r'(19[5-9]\d|20[0-2]\d)').firstMatch(unwrap(s));
+  return m?.group(1) ?? '';
+}
+
+(String, String) parseFilename(String name) {
+  var stem =
+      name.replaceAll(RegExp(r'\.(mp3|flac|m4a)$', caseSensitive: false), '');
+  stem = stem.replaceAll('_', ' ');
+  stem = stem.replaceAll(RegExp(r'^\d{1,3}[\.\- ]+'), '');
+  stem = stem.replaceAll(
+      RegExp(r'[\[\(](320|128|flac)[\]\)]', caseSensitive: false), '');
+  stem = stem.replaceAll(RegExp(r'\s+-\s*320$'), '');
+  stem = cleanText(stem, 'title');
+  if (stem.contains(' - ')) {
+    final idx = stem.indexOf(' - ');
+    final a = stem.substring(0, idx);
+    final t = stem.substring(idx + 3);
+    if (RegExp(r'^[\d ]+$').hasMatch(a)) {
+      return ('', cleanText(t));
+    }
+    return (cleanText(a, 'artist'), cleanText(t));
+  }
+  return ('', stem);
+}
+
+/// سرنخ: تگ موجود اول، اسم فایل دوم.
+(String, String) identity(String filename, FileInfo tag) {
+  var artist = cleanText(tag.artist, 'artist');
+  var title = cleanText(tag.title, 'title');
+  final (fa, ft) = parseFilename(filename);
+  if (artist.isNotEmpty &&
+      title.toLowerCase().startsWith('${artist.toLowerCase()} - ')) {
+    title = title.substring(artist.length + 3).trim();
+  }
+  if (artist.isEmpty && title.contains(' - ')) {
+    final idx = title.indexOf(' - ');
+    final a = title.substring(0, idx);
+    final t = title.substring(idx + 3);
+    if (a.length <= 30) {
+      artist = cleanText(a, 'artist');
+      title = cleanText(t);
+    }
+  }
+  if (artist.isNotEmpty &&
+      title.isNotEmpty &&
+      artist.toLowerCase() == title.toLowerCase()) {
+    artist = '';
+  }
+  if (artist.isEmpty) {
+    artist = fa;
+  }
+  if (title.isEmpty) {
+    title = ft;
+  }
+  if (artist.isNotEmpty &&
+      title.toLowerCase().startsWith('${artist.toLowerCase()} ')) {
+    title = _stripChars(title.substring(artist.length), ' -');
+  }
+  return (artist, title);
+}
+
+// ---------------------------------------------------------------------------
+// شباهت اسم‌ها
+// ---------------------------------------------------------------------------
+String norm(String? s) {
+  var str = (s ?? '').toLowerCase();
+  str = str.replaceAll(
+      RegExp(r'\(feat\.?[^)]*\)|\(ft\.?[^)]*\)|feat\..*$|ft\..*$'), '');
+  // معادل [^\w\s] یونیکدی پایتون (Dart به‌صورت پیش‌فرض \w را فقط ASCII می‌داند).
+  str = str.replaceAll(RegExp(r'[^\p{L}\p{N}_\s]', unicode: true), ' ');
+  return str.replaceAll(RegExp(r'\s+'), ' ').trim();
+}
+
+/// نسبت شباهت Gestalt معادل difflib.SequenceMatcher(None, a, b).ratio()
+/// پایتون، شامل autojunk برای رشته‌های بلند (طول b >= 200).
+double _gestaltRatio(String a, String b) {
+  final ar = a.runes.toList();
+  final br = b.runes.toList();
+  final total = ar.length + br.length;
+  if (total == 0) return 1.0;
+  final matches = _matchingBlocksTotal(ar, br);
+  return 2.0 * matches / total;
+}
+
+int _matchingBlocksTotal(List<int> a, List<int> b) {
+  // b2j: هر کاراکتر b -> اندیس‌هایش (با حذف popularها در حالت autojunk).
+  final b2j = <int, List<int>>{};
+  for (var i = 0; i < b.length; i++) {
+    (b2j[b[i]] ??= <int>[]).add(i);
+  }
+  if (b.length >= 200) {
+    final test = b.length / 100 + 1;
+    b2j.removeWhere((_, idxs) => idxs.length > test);
+  }
+
+  var total = 0;
+  // صف بازه‌های (alo, ahi, blo, bhi) مثل get_matching_blocks پایتون.
+  final queue = <(int, int, int, int)>[(0, a.length, 0, b.length)];
+  while (queue.isNotEmpty) {
+    final (alo, ahi, blo, bhi) = queue.removeLast();
+    final (i, j, k) = _findLongestMatch(a, b, b2j, alo, ahi, blo, bhi);
+    if (k > 0) {
+      total += k;
+      if (alo < i && blo < j) {
+        queue.add((alo, i, blo, j));
+      }
+      if (i + k < ahi && j + k < bhi) {
+        queue.add((i + k, ahi, j + k, bhi));
+      }
+    }
+  }
+  return total;
+}
+
+(int, int, int) _findLongestMatch(List<int> a, List<int> b,
+    Map<int, List<int>> b2j, int alo, int ahi, int blo, int bhi) {
+  var besti = alo;
+  var bestj = blo;
+  var bestsize = 0;
+  var j2len = <int, int>{};
+  for (var i = alo; i < ahi; i++) {
+    final newj2len = <int, int>{};
+    for (final j in b2j[a[i]] ?? const <int>[]) {
+      if (j < blo) continue;
+      if (j >= bhi) break;
+      final k = (j2len[j - 1] ?? 0) + 1;
+      newj2len[j] = k;
+      if (k > bestsize) {
+        besti = i - k + 1;
+        bestj = j - k + 1;
+        bestsize = k;
+      }
+    }
+    j2len = newj2len;
+  }
+  // گسترش بلوک با کاراکترهای برابرِ همسایه (در پایتون اول non-junk بعد junk؛
+  // این‌جا isjunk نداریم، پس فقط برابری ساده — popularهای autojunk هم شامل می‌شوند).
+  while (besti > alo && bestj > blo && a[besti - 1] == b[bestj - 1]) {
+    besti--;
+    bestj--;
+    bestsize++;
+  }
+  while (besti + bestsize < ahi &&
+      bestj + bestsize < bhi &&
+      a[besti + bestsize] == b[bestj + bestsize]) {
+    bestsize++;
+  }
+  return (besti, bestj, bestsize);
+}
+
+double sim(String? a, String? b) {
+  final na = norm(a);
+  final nb = norm(b);
+  if (na.isEmpty || nb.isEmpty) return 0.0;
+  if (na == nb) return 1.0;
+  var r = _gestaltRatio(na, nb);
+  final ta = na.split(' ').toSet();
+  final tb = nb.split(' ').toSet();
+  if (ta.isNotEmpty && tb.isNotEmpty) {
+    r = math.max(
+        r, ta.intersection(tb).length / math.max(ta.length, tb.length));
+    if (ta.every(tb.contains) || tb.every(ta.contains)) {
+      r = math.max(r, 0.9);
+    }
+  }
+  String fold(String s) => s
+      .replaceAll('ee', 'i')
+      .replaceAll('oo', 'u')
+      .replaceAll('gh', 'q')
+      .replaceAll('kh', 'x');
+  return math.max(r, _gestaltRatio(fold(na), fold(nb)));
+}
+
+// ---------------------------------------------------------------------------
+// تشخیص ریمیکس / میکس / پادکست (دست‌نخورده می‌مانند)
+// ---------------------------------------------------------------------------
+final RegExp mixRe = RegExp(
+  '(remix|mashup|slowed|reverb|sped[\\s-]?up|bass[\\s-]?boosted|'
+  'nightcore|podcast|1\\s?hour|one hour|dj\\s|dj-|non[\\s-]?stop|'
+  'megamix|mixtape|ریمیکس|پادکست|میکس|مش\u200Cآپ|مشاپ)',
+  caseSensitive: false,
+);
+final RegExp MIX_RE = mixRe;
+
+final RegExp versionRe = RegExp(
+  r'\b(live|remix|slowed|reverb|karaoke|cover|sped up|bass boosted|'
+  r'instrumental|acoustic|piano version|radio edit|extended)\b',
+  caseSensitive: false,
+);
+final RegExp VERSION_RE = versionRe;
+
+bool isMix(String filename, FileInfo tag, double duration) {
+  final hay =
+      [filename, unwrap(tag.title), unwrap(tag.artist), unwrap(tag.album)]
+          .join(' ');
+  if (mixRe.hasMatch(hay)) {
+    return true;
+  }
+  // فایل خیلی طولانی (کنسرت/دورهمی/میکس) آهنگ تکی نیست
+  if (duration > 15 * 60) {
+    return true;
+  }
+  return false;
+}
+
+// ---------------------------------------------------------------------------
+// جست‌وجو: iTunes بعد MusicBrainz (با کش و رعایت نرخ درخواست)
+// ---------------------------------------------------------------------------
+
+/// معادل urllib.parse.quote پایتون (safe پیش‌فرض '/').
+String _pyQuote(String s) {
+  final sb = StringBuffer();
+  for (final byte in utf8.encode(s)) {
+    final ch = String.fromCharCode(byte);
+    final safe = (byte >= 0x41 && byte <= 0x5A) || // A-Z
+        (byte >= 0x61 && byte <= 0x7A) || // a-z
+        (byte >= 0x30 && byte <= 0x39) || // 0-9
+        ch == '_' ||
+        ch == '.' ||
+        ch == '-' ||
+        ch == '~' ||
+        ch == '/';
+    if (safe) {
+      sb.write(ch);
+    } else {
+      sb.write('%${byte.toRadixString(16).toUpperCase().padLeft(2, '0')}');
+    }
+  }
+  return sb.toString();
+}
+
+/// معادل urllib.parse.urlencode پایتون (quote_plus: فاصله -> '+').
+String _pyUrlEncode(Map<String, String> params) {
+  String enc(String s) {
+    final sb = StringBuffer();
+    for (final byte in utf8.encode(s)) {
+      final ch = String.fromCharCode(byte);
+      final safe = (byte >= 0x41 && byte <= 0x5A) ||
+          (byte >= 0x61 && byte <= 0x7A) ||
+          (byte >= 0x30 && byte <= 0x39) ||
+          ch == '_' ||
+          ch == '.' ||
+          ch == '-' ||
+          ch == '~';
+      if (ch == ' ') {
+        sb.write('+');
+      } else if (safe) {
+        sb.write(ch);
+      } else {
+        sb.write('%${byte.toRadixString(16).toUpperCase().padLeft(2, '0')}');
+      }
+    }
+    return sb.toString();
+  }
+
+  return params.entries.map((e) => '${enc(e.key)}=${enc(e.value)}').join('&');
+}
+
+/// گردکردن بانکی پایتون (round half to even) برای عدد صحیح.
+int _pyRound(double x) {
+  final floor = x.floor();
+  final frac = x - floor;
+  if (frac < 0.5) return floor;
+  if (frac > 0.5) return floor + 1;
+  return floor.isEven ? floor : floor + 1;
+}
+
+double _roundTo(double x, int digits) {
+  final f = math.pow(10, digits).toDouble();
+  return _pyRound(x * f) / f;
+}
+
+String _str(Object? v) {
+  if (v == null) return '';
+  if (v is double && v == v.truncateToDouble()) return v.toInt().toString();
+  return v.toString();
+}
+
+double _millisToSec(Object? v) => v is num ? v / 1000 : 0;
+
+String _year4(Object? v) {
+  final s = _str(v);
+  return s.length <= 4 ? s : s.substring(0, 4);
+}
+
+Map<String, dynamic> _asMap(Object? v) =>
+    v is Map ? v.cast<String, dynamic>() : <String, dynamic>{};
+
+List<dynamic> _asList(Object? v) => v is List ? v : const [];
+
+/// GET خام با همان هدرها؛ خطای HTTP (>=400) مثل urllib استثنا می‌شود.
+Future<List<int>> _httpGetBytes(String url, {int timeoutSec = 20}) async {
+  final client = HttpClient();
+  try {
+    final req = await client
+        .getUrl(Uri.parse(url))
+        .timeout(Duration(seconds: timeoutSec));
+    req.headers.set(HttpHeaders.userAgentHeader, userAgent);
+    final resp = await req.close().timeout(Duration(seconds: timeoutSec));
+    final bytes = await resp
+        .fold<List<int>>(<int>[], (acc, chunk) => acc..addAll(chunk))
+        .timeout(Duration(seconds: timeoutSec));
+    if (resp.statusCode >= 400) {
+      throw HttpException('HTTP ${resp.statusCode}', uri: Uri.parse(url));
+    }
+    return bytes;
+  } finally {
+    client.close();
+  }
+}
+
+class Searcher {
+  String? cacheFile;
+  Map<String, dynamic> cache = {};
+  DateTime? _lastMb;
+
+  Searcher({this.cacheFile}) {
+    final f = cacheFile;
+    if (f != null) {
+      final file = File(f);
+      if (file.existsSync()) {
+        try {
+          final data = jsonDecode(file.readAsStringSync());
+          if (data is Map) {
+            cache = data.cast<String, dynamic>();
+          }
+        } catch (_) {
+          cache = {};
+        }
+      }
+    }
+  }
+
+  void saveCache() {
+    final f = cacheFile;
+    if (f != null) {
+      final file = File(f);
+      file.parent.createSync(recursive: true);
+      file.writeAsStringSync(jsonEncode(cache));
+    }
+  }
+
+  Future<(Map<String, dynamic>, bool)> _httpJson(String url,
+      {int timeoutSec = 20}) async {
+    if (cache.containsKey(url)) {
+      return (_asMap(cache[url]), true);
+    }
+    Map<String, dynamic> data;
+    try {
+      final bytes = await _httpGetBytes(url, timeoutSec: timeoutSec);
+      final decoded = jsonDecode(utf8.decode(bytes, allowMalformed: true));
+      data = _asMap(decoded);
+    } on HttpException catch (e) {
+      // معادل HTTPError پایتون: کد وضعیت در پیام ماست.
+      final m = RegExp(r'HTTP (\d+)').firstMatch(e.message);
+      data = {'_http_error': m != null ? int.parse(m.group(1)!) : 0};
+    } catch (e) {
+      data = {'_error': e.toString()};
+    }
+    // خطاهای موقت کش نمی‌شوند تا دفعه‌ی بعد دوباره تلاش شود
+    if (!data.containsKey('_http_error') && !data.containsKey('_error')) {
+      cache[url] = data;
+    }
+    return (data, false);
+  }
+
+  Future<List<Candidate>> itunesCandidates(String artist, String title) async {
+    final q = '$artist $title'.trim();
+    if (q.isEmpty) return [];
+    final url =
+        'https://itunes.apple.com/search?entity=song&limit=10&term=${_pyQuote(q)}';
+    final (data, cached) = await _httpJson(url);
+    if (!cached) {
+      await Future<void>.delayed(const Duration(milliseconds: 350));
+    }
+    final out = <Candidate>[];
+    for (final x in _asList(data['results'])) {
+      final item = _asMap(x);
+      final art = _str(item['artworkUrl100'])
+          .replaceAll(RegExp(r'/\d+x\d+bb\.'), '/600x600bb.');
+      out.add(Candidate(
+        artist: _str(item['artistName']),
+        title: _str(item['trackName']),
+        album: _str(item['collectionName']),
+        year: _year4(item['releaseDate']),
+        genre: _str(item['primaryGenreName']),
+        track: _str(item['trackNumber']),
+        artworkUrl: art,
+        sourceUrl: _str(item['trackViewUrl']),
+        duration: _millisToSec(item['trackTimeMillis']),
+        via: 'iTunes',
+      ));
+    }
+    return out;
+  }
+
+  Future<List<Candidate>> musicbrainzCandidates(
+      String artist, String title) async {
+    if (artist.isEmpty || title.isEmpty) return [];
+    final query = 'artist:"$artist" AND recording:"$title"';
+    final url = 'https://musicbrainz.org/ws/2/recording/?fmt=json&limit=5'
+        '&query=${_pyQuote(query)}';
+    if (!cache.containsKey(url)) {
+      final last = _lastMb;
+      final elapsed = last == null
+          ? double.infinity
+          : DateTime.now().difference(last).inMicroseconds / 1e6;
+      final wait = 1.1 - elapsed;
+      if (wait > 0) {
+        await Future<void>.delayed(
+            Duration(microseconds: (wait * 1e6).round()));
+      }
+    }
+    final (data, cached) = await _httpJson(url);
+    if (!cached) {
+      _lastMb = DateTime.now();
+    }
+    final out = <Candidate>[];
+    for (final x in _asList(data['recordings'])) {
+      final item = _asMap(x);
+      final score = item['score'];
+      if ((score is num ? score : 0) < 85) {
+        continue;
+      }
+      final releases = _asList(item['releases']);
+      final rel = releases.isEmpty ? <String, dynamic>{} : _asMap(releases[0]);
+      var art = '';
+      if (_str(rel['id']).isNotEmpty) {
+        art = 'https://coverartarchive.org/release/${_str(rel['id'])}/front-500';
+      }
+      final candArtist = _asList(item['artist-credit'])
+          .map((c) => _str(_asMap(c)['name']))
+          .join(' ');
+      out.add(Candidate(
+        artist: candArtist,
+        title: _str(item['title']),
+        album: _str(rel['title']),
+        year: _year4(rel['date']),
+        genre: '',
+        track: '',
+        artworkUrl: art,
+        sourceUrl: 'https://musicbrainz.org/recording/${_str(item['id'])}',
+        duration: _millisToSec(item['length']),
+        via: 'MusicBrainz',
+      ));
+    }
+    return out;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// داوری تطابق: سطح اطمینان
+// ---------------------------------------------------------------------------
+
+/// برمی‌گرداند: ('certain'|'uncertain'|null, امتیازها)
+(String?, Map<String, double>) judge(
+    String artist, String title, double duration, Candidate cand) {
+  if (duration == 0 || cand.duration == 0) {
+    return (null, <String, double>{});
+  }
+  final durDiff = (cand.duration - duration).abs();
+  final ts = sim(title, cand.title);
+  final ars = artist.isNotEmpty ? sim(artist, cand.artist) : 0.0;
+  final scores = <String, double>{
+    'title_sim': _roundTo(ts, 3),
+    'artist_sim': _roundTo(ars, 3),
+    'dur_diff': _roundTo(durDiff, 1),
+  };
+  // نسخه‌ی متفاوت (لایو/ریمیکس/کاور...) با آهنگ اصلی یکی نیست
+  final candVer = versionRe
+      .allMatches(cand.title)
+      .map((m) => m.group(1)!.toLowerCase())
+      .toSet();
+  final clueVer =
+      versionRe.allMatches(title).map((m) => m.group(1)!.toLowerCase()).toSet();
+  final sameVer =
+      candVer.length == clueVer.length && candVer.containsAll(clueVer);
+  if (!sameVer && (candVer.isNotEmpty || clueVer.isNotEmpty)) {
+    // فقط وقتی هر دو دقیقاً یک نسخه را بگویند قطعی می‌شود
+    if (durDiff <= 6 && ts >= 0.75 && (artist.isEmpty || ars >= 0.6)) {
+      return ('uncertain', scores);
+    }
+    return (null, scores);
+  }
+  if (artist.isNotEmpty) {
+    if (ts >= 0.90 && ars >= 0.85 && durDiff <= 2) {
+      return ('certain', scores);
+    }
+    if (ts >= 0.75 && ars >= 0.60 && durDiff <= 6) {
+      return ('uncertain', scores);
+    }
+    return (null, scores);
+  }
+  // بدون سرنخ خواننده: فقط تطابق کامل اسم و مدتِ تقریباً دقیق
+  if (ts >= 0.98 && durDiff <= 1.5) {
+    return ('certain', scores);
+  }
+  if (ts >= 0.85 && durDiff <= 4) {
+    return ('uncertain', scores);
+  }
+  return (null, scores);
+}
+
+Candidate _copyCandidate(Candidate c) => Candidate(
+      artist: c.artist,
+      title: c.title,
+      album: c.album,
+      year: c.year,
+      genre: c.genre,
+      track: c.track,
+      artworkUrl: c.artworkUrl,
+      sourceUrl: c.sourceUrl,
+      via: c.via,
+      duration: c.duration,
+      tier: c.tier,
+      scores: Map<String, double>.of(c.scores),
+    );
+
+/// برای یک فایل نتیجه می‌سازد: وضعیت + پیشنهاد + گزینه‌ها.
+Future<SongRow> matchRow(FileInfo info, Searcher searcher) async {
+  final (artist, title) = identity(info.file, info);
+  final duration = info.duration;
+  final row = SongRow(
+    file: info.file,
+    path: info.path,
+    duration: duration,
+    misnamed: info.misnamed,
+    format: info.format.isNotEmpty ? info.format : info.ext,
+    oldArtist: unwrap(info.artist),
+    oldTitle: unwrap(info.title),
+    oldAlbum: unwrap(info.album),
+    clueArtist: artist,
+    clueTitle: title,
+    status: 'unknown',
+    proposal: null,
+    candidates: [],
+    note: '',
+  );
+  if (info.error.isNotEmpty) {
+    row.note = info.error;
+    return row;
+  }
+  if (isMix(info.file, info, duration)) {
+    row.status = 'mix-skip';
+    row.note = 'ریمیکس/میکس/پادکست؛ دست\u200Cنخورده می\u200Cماند';
+    return row;
+  }
+  if (title.isEmpty || duration == 0) {
+    row.note = 'سرنخ کافی نیست';
+    return row;
+  }
+
+  final judged = <Candidate>[]; // tier و scores روی خود گزینه ست می‌شود
+  for (final cand in await searcher.itunesCandidates(artist, title)) {
+    final (tier, scores) = judge(artist, title, duration, cand);
+    if (tier != null) {
+      judged.add(_copyCandidate(cand)
+        ..tier = tier
+        ..scores = scores);
+    }
+  }
+  if (!judged.any((c) => c.tier == 'certain')) {
+    for (final cand in await searcher.musicbrainzCandidates(artist, title)) {
+      final (tier, scores) = judge(artist, title, duration, cand);
+      if (tier != null) {
+        judged.add(_copyCandidate(cand)
+          ..tier = tier
+          ..scores = scores);
+      }
+    }
+  }
+
+  // حذف گزینه‌های تکراری (همان خواننده+اسم+مدت)
+  final seen = <String>{};
+  final uniq = <Candidate>[];
+  for (final cand in judged) {
+    final key =
+        '${norm(cand.artist)}\u0000${norm(cand.title)}\u0000${_pyRound(cand.duration)}';
+    if (seen.contains(key)) continue;
+    seen.add(key);
+    uniq.add(cand);
+  }
+  // مرتب‌سازی پایدار مثل پایتون: قطعی اول، اختلاف مدت کمتر، شباهت بیشتر.
+  final order = List<int>.generate(uniq.length, (i) => i);
+  order.sort((ia, ib) {
+    final a = uniq[ia];
+    final b = uniq[ib];
+    final ta = a.tier == 'certain' ? 0 : 1;
+    final tb = b.tier == 'certain' ? 0 : 1;
+    if (ta != tb) return ta - tb;
+    final dd = a.scores['dur_diff']!.compareTo(b.scores['dur_diff']!);
+    if (dd != 0) return dd;
+    final sa = -(a.scores['title_sim']! + a.scores['artist_sim']!);
+    final sb = -(b.scores['title_sim']! + b.scores['artist_sim']!);
+    final ss = sa.compareTo(sb);
+    if (ss != 0) return ss;
+    return ia - ib;
+  });
+  final sorted = [for (final i in order) uniq[i]];
+
+  var certain = sorted.where((c) => c.tier == 'certain').toList();
+  // اگر دو «قطعی» متفاوت وجود داشته باشد، هیچ‌کدام قطعی نیست
+  if (certain.length > 1) {
+    final identities =
+        certain.map((c) => '${norm(c.artist)}\u0000${norm(c.title)}').toSet();
+    if (identities.length > 1) {
+      for (final c in sorted) {
+        c.tier = 'uncertain';
+      }
+      certain = [];
+    }
+  }
+
+  row.candidates = sorted.take(5).toList();
+
+  if (certain.isNotEmpty) {
+    final best = certain[0];
+    final cleanedAlbum = cleanAlbum(best.album, best.artist, best.title);
+    final cand = best.copyWith(
+      genre: best.genre.isEmpty ? cleanGenre(info.genre) : null,
+      year: best.year.isEmpty ? cleanYear(info.year) : null,
+      album: cleanedAlbum.isNotEmpty ? cleanedAlbum : best.album,
+    );
+    row.status = 'certain';
+    row.proposal = cand;
+    row.note = 'تطابق قطعی از ${cand.via} (اسم و مدت توافق دارند)';
+    return row;
+  }
+  if (sorted.isNotEmpty) {
+    row.status = 'uncertain';
+    row.proposal = _copyCandidate(sorted[0]);
+    row.note = 'گزینه پیدا شد ولی یک نشانه نمی\u200Cخواند؛ خودت انتخاب کن';
+    return row;
+  }
+  // منبع رسمی پیدا نشد: پیشنهاد تمیزکردن تگ فعلی (نامطمئن، انتخاب با کاربر)
+  if (artist.isNotEmpty && title.isNotEmpty) {
+    row.status = 'cleaned';
+    row.proposal = Candidate(
+      artist: artist,
+      title: title,
+      album: cleanAlbum(info.album, artist, title),
+      year: cleanYear(info.year),
+      genre: cleanGenre(info.genre),
+      track: '',
+      artworkUrl: '',
+      sourceUrl: '',
+      duration: duration,
+      via: 'تگ فعلی تمیز\u200Cشده',
+    );
+    row.note = 'منبع رسمی پیدا نشد؛ فقط واترمارک تگ فعلی پاک می\u200Cشود';
+    return row;
+  }
+  row.note = 'شناسایی نشد';
+  return row;
+}
+
+// ---------------------------------------------------------------------------
+// متن آهنگ از LRCLIB (فقط با توافق اسم و مدت)
+// ---------------------------------------------------------------------------
+Future<String?> fetchLyrics(String artist, String title, double duration,
+    [String album = '']) async {
+  if (artist.isEmpty || title.isEmpty) return null;
+  final params = <String, String>{
+    'artist_name': artist,
+    'track_name': title,
+  };
+  if (album.isNotEmpty) {
+    params['album_name'] = album;
+  }
+  if (duration != 0) {
+    params['duration'] = _pyRound(duration).toString();
+  }
+  final url = 'https://lrclib.net/api/get?${_pyUrlEncode(params)}';
+  Map<String, dynamic> data;
+  try {
+    final bytes = await _httpGetBytes(url, timeoutSec: 15);
+    data = _asMap(jsonDecode(utf8.decode(bytes, allowMalformed: true)));
+  } catch (_) {
+    return null;
+  }
+  final lyrics = data['plainLyrics'];
+  if (lyrics is! String || lyrics.isEmpty) return null;
+  // داوری: اسم و مدت نتیجه باید با آهنگ بخواند
+  if (sim(artist, _str(data['artistName'])) < 0.8) return null;
+  if (sim(title, _str(data['trackName'])) < 0.85) return null;
+  final dataDuration = data['duration'];
+  if (duration != 0 &&
+      dataDuration is num &&
+      dataDuration != 0 &&
+      (dataDuration - duration).abs() > 2) {
+    return null;
+  }
+  return lyrics;
+}
+
+Future<List<int>?> fetchCover(String url) async {
+  if (url.isEmpty) return null;
+  try {
+    final data = await _httpGetBytes(url, timeoutSec: 20);
+    final isJpeg =
+        data.length >= 3 && data[0] == 0xFF && data[1] == 0xD8 && data[2] == 0xFF;
+    const pngMagic = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A];
+    var isPng = data.length >= pngMagic.length;
+    if (isPng) {
+      for (var i = 0; i < pngMagic.length; i++) {
+        if (data[i] != pngMagic[i]) {
+          isPng = false;
+          break;
+        }
+      }
+    }
+    if (isJpeg || isPng) return data;
+  } catch (_) {
+    // مثل پایتون: هر خطایی یعنی کاور نداریم
+  }
+  return null;
+}
+
+// ---------------------------------------------------------------------------
+// تغییر نام: Artist - Title لاتین + پسوند نسخه داخل پرانتز
+// ---------------------------------------------------------------------------
+bool isLatin(String s) {
+  if (s.isEmpty) return false;
+  final allowed = '’‘“”–—'.runes.toSet();
+  return s.runes.every((r) => r < 0x250 || allowed.contains(r));
+}
+
+String sanitize(String name) {
+  final cleaned = name.replaceAll(RegExp(r'[\\/:*?"<>|]'), '');
+  return _stripChars(cleaned.replaceAll(RegExp(r'\s+'), ' '), ' .');
+}
+
+final RegExp _letterRe = RegExp(r'\p{L}', unicode: true);
+
+/// معادل str.title() پایتون برای پسوند نسخه («piano version» -> «Piano Version»).
+String _pyTitle(String s) {
+  final sb = StringBuffer();
+  var prevCased = false;
+  for (final r in s.runes) {
+    final ch = String.fromCharCode(r);
+    final isLetter = _letterRe.hasMatch(ch);
+    if (isLetter && !prevCased) {
+      sb.write(ch.toUpperCase());
+    } else {
+      sb.write(ch.toLowerCase());
+    }
+    prevCased = isLetter;
+  }
+  return sb.toString();
+}
+
+String versionSuffix(String? oldTitle, String? filename, String? newTitle) {
+  for (final src in [oldTitle ?? '', filename ?? '']) {
+    for (final m in RegExp(r'[\(\[]([^\)\]]+)[\)\]]').allMatches(src)) {
+      final inner = m.group(1)!.trim();
+      if (versionRe.hasMatch(inner) &&
+          !(newTitle ?? '').toLowerCase().contains(inner.toLowerCase())) {
+        return ' (${_pyTitle(inner)})';
+      }
+    }
+  }
+  return '';
+}
+
+/// اسم جدید را برمی‌گرداند یا null اگر لاتین نیست/پیشنهاد ندارد.
+String? planRename(SongRow row) {
+  final meta = row.proposal;
+  final artist = meta?.artist ?? '';
+  final title = meta?.title ?? '';
+  if (artist.isEmpty || title.isEmpty) return null;
+  if (!(isLatin(artist) && isLatin(title))) return null;
+  final suffix = versionSuffix(row.oldTitle, row.file, title);
+  var fmt = row.format;
+  if (fmt.isEmpty) {
+    final dot = row.file.lastIndexOf('.');
+    fmt = dot >= 0 ? row.file.substring(dot + 1) : '';
+  }
+  return '${sanitize('$artist - $title$suffix')}.$fmt';
+}
