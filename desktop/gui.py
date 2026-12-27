@@ -622,6 +622,46 @@ class EqualizerWidget(QWidget):
         p.end()
 
 
+class SpinnerWidget(QWidget):
+    """حلقه‌ی لودینگ به سبک Muse: ۷۰٪ حلقه پیوسته است و ۳۰٪ باقی
+    به‌صورت یک کمان جدا در ادامه‌اش می‌چرخد. رنگ از طلایی تا شرابی،
+    هم‌رنگ اکولایزر. فقط حین اسکن دیده می‌شود."""
+
+    def __init__(self, size=96):
+        super().__init__()
+        self.setFixedSize(size, size)
+        self._clock = AnimationClock.instance()
+        self._clock.tick.connect(self._on_tick)
+
+    def _on_tick(self):
+        if self.isVisible():
+            self.update()
+
+    def paintEvent(self, _event):
+        from PySide6.QtGui import QPen, QConicalGradient
+        p = QPainter(self)
+        p.setRenderHint(QPainter.Antialiasing)
+        s = self.width()
+        margin = s * 0.10
+        rect = QRectF(margin, margin, s - 2 * margin, s - 2 * margin)
+        grad = QConicalGradient(s / 2, s / 2, 0)
+        grad.setColorAt(0.0, QColor(GOLD))
+        grad.setColorAt(0.5, QColor("#c65a2e"))
+        grad.setColorAt(1.0, QColor("#9c2438"))
+        pen = QPen(grad, s * 0.085)
+        pen.setCapStyle(Qt.RoundCap)
+        p.setPen(pen)
+        p.setBrush(Qt.NoBrush)
+        head = int((self._clock.phase * 140) % 360) * 16
+        # کمان اصلی: ۷۰٪ حلقه
+        p.drawArc(rect, head, int(0.70 * 360) * 16)
+        # کمان جدا: در ادامه‌ی همان حلقه، با یک فاصله‌ی خالی
+        gap = int(0.07 * 360) * 16
+        p.drawArc(rect, head + int(0.70 * 360) * 16 + gap,
+                  int(0.16 * 360) * 16)
+        p.end()
+
+
 class ShimmerProgressBar(QProgressBar):
     """نوار پیشرفت با برق متحرک روی بخش پرشده (و حرکت در حالت نامعین)."""
 
@@ -1153,7 +1193,7 @@ class MainWindow(QMainWindow):
 
         vinyl_row = QHBoxLayout()
         vinyl_row.addStretch(1)
-        vinyl_row.addWidget(VinylWidget(176))
+        vinyl_row.addWidget(VinylWidget(104))
         vinyl_row.addStretch(1)
         box.addLayout(vinyl_row)
         box.addSpacing(24)
@@ -1599,17 +1639,19 @@ class MainWindow(QMainWindow):
         wrap = QWidget()
         box = QVBoxLayout(wrap)
         box.setAlignment(Qt.AlignCenter)
-        box.setSpacing(10)
-        vinyl_row = QHBoxLayout()
-        vinyl_row.addStretch(1)
-        vinyl_row.addWidget(VinylWidget(150))
-        vinyl_row.addStretch(1)
-        box.addLayout(vinyl_row)
-        title = QLabel("هنوز اسکنی انجام نشده")
-        title.setAlignment(Qt.AlignCenter)
-        title.setStyleSheet(
+        box.setSpacing(18)
+        spin_row = QHBoxLayout()
+        spin_row.addStretch(1)
+        self.center_spinner = SpinnerWidget(96)
+        self.center_spinner.setVisible(False)
+        spin_row.addWidget(self.center_spinner)
+        spin_row.addStretch(1)
+        box.addLayout(spin_row)
+        self.empty_title = QLabel("هنوز اسکنی انجام نشده")
+        self.empty_title.setAlignment(Qt.AlignCenter)
+        self.empty_title.setStyleSheet(
             f"font-size: 21px; font-weight: 800; color: {CREAM};")
-        box.addWidget(title)
+        box.addWidget(self.empty_title)
         return wrap
 
     def _actions(self):
@@ -1688,6 +1730,9 @@ class MainWindow(QMainWindow):
                 widget.setVisible(False)
         self._set_busy(True)
         self.progress.setVisible(True)
+        self._show_page(self.empty_page)
+        self.center_spinner.setVisible(True)
+        self.empty_title.setText("در حال جستجوی آهنگ‌ها…")
         self.progress.setRange(0, 0)
         self.worker = ScanWorker(
             folder, resume_rows=resume_rows,
@@ -1711,6 +1756,7 @@ class MainWindow(QMainWindow):
             engine.clear_duplicate_marks(self.rows)
         self._set_busy(False)
         self.progress.setVisible(False)
+        self.center_spinner.setVisible(False)
         self.phase.setText(f"تمام شد — {len(rows)} فایل بررسی شد.")
         self.render_rows(rows)
         self.summary_panel.setVisible(True)
@@ -1739,6 +1785,7 @@ class MainWindow(QMainWindow):
     def _on_scan_failed(self, error, is_network):
         self._set_busy(False)
         self.progress.setVisible(False)
+        self.center_spinner.setVisible(False)
         self.phase.setText("")
         checkpoint = engine.load_checkpoint(self.folder) \
             if self.folder else None
@@ -1774,6 +1821,7 @@ class MainWindow(QMainWindow):
     def _on_failed(self, error):
         self._set_busy(False)
         self.progress.setVisible(False)
+        self.center_spinner.setVisible(False)
         self.phase.setText("")
         self._message(f"خطا: {error}")
 
@@ -2348,6 +2396,7 @@ class MainWindow(QMainWindow):
         self.hero_card.setVisible(True)
         self.actions_row.setVisible(True)
         self.progress.setVisible(False)
+        self.center_spinner.setVisible(False)
         self.phase.setText("")
         for btn in (self.apply_btn, self.rename_btn, self.restore_btn):
             btn.setEnabled(False)

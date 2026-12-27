@@ -593,6 +593,25 @@ def match_row(info, searcher):
 # ---------------------------------------------------------------------------
 # متن آهنگ از LRCLIB (فقط با توافق اسم و مدت)
 # ---------------------------------------------------------------------------
+
+_SITE_RE = re.compile(
+    r"(https?://|www\.|\.(com|net|org|ir|info|me|co|site|online|xyz|"
+    r"music|mp3|dl)\b|دانلود|download)", re.IGNORECASE)
+
+
+def is_real_lyrics(text):
+    """متن واقعی یا واترمارک سایت؟ بعضی فایل‌ها و بعضی نتایج LRCLIB
+    به‌جای متن، فقط اسم/آدرس سایت دانلود را دارند. متن واقعی چند خط
+    و چند ده کلمه است و نشانی سایت ندارد."""
+    if not text:
+        return False
+    lines = [ln.strip() for ln in str(text).splitlines() if ln.strip()]
+    words = str(text).split()
+    if len(lines) < 4 or len(words) < 25:
+        return False
+    site_lines = sum(1 for ln in lines if _SITE_RE.search(ln))
+    return site_lines <= max(1, len(lines) // 10)
+
 def fetch_lyrics(artist, title, duration, album=""):
     if not artist or not title:
         return None
@@ -621,7 +640,8 @@ def fetch_lyrics(artist, title, duration, album=""):
     if duration and data.get("duration") and \
             abs(data["duration"] - duration) > 2:
         return None
-    return data["plainLyrics"]
+    lyrics = data["plainLyrics"]
+    return lyrics if is_real_lyrics(lyrics) else None
 
 
 def fetch_cover(url):
@@ -1138,6 +1158,10 @@ def apply_rows(folder, rows, progress=None, stage=None):
                                   meta.get("title", ""),
                                   row.get("duration") or 0,
                                   meta.get("album", ""))
+            if lyrics is None:
+                existing = _extract_lyrics(path, fmt)
+                if existing and not is_real_lyrics(existing):
+                    lyrics = ""  # واترمارک سایت پاک شود، متن جعلی نماند
             if stage:
                 stage("تمیزکردن واترمارک و نوشتن تگ" if cleaned
                       else "نوشتن تگ روی فایل", row)

@@ -963,6 +963,23 @@ Future<SongRow> matchRow(FileInfo info, Searcher searcher) async {
 // ---------------------------------------------------------------------------
 // متن آهنگ از LRCLIB (فقط با توافق اسم و مدت)
 // ---------------------------------------------------------------------------
+
+final _siteRe = RegExp(
+    r'(https?://|www\.|\.(com|net|org|ir|info|me|co|site|online|xyz|'
+    r'music|mp3|dl)\b|دانلود|download)',
+    caseSensitive: false);
+
+/// متن واقعی یا واترمارک سایت؟ متن واقعی چند خط و چند ده کلمه است.
+bool isRealLyrics(String? text) {
+  if (text == null || text.isEmpty) return false;
+  final lines =
+      text.split('\n').map((l) => l.trim()).where((l) => l.isNotEmpty).toList();
+  final words = text.split(RegExp(r'\s+')).where((w) => w.isNotEmpty).length;
+  if (lines.length < 4 || words < 25) return false;
+  final siteLines = lines.where((l) => _siteRe.hasMatch(l)).length;
+  return siteLines <= (lines.length ~/ 10 < 1 ? 1 : lines.length ~/ 10);
+}
+
 Future<String?> fetchLyrics(String artist, String title, double duration,
     [String album = '']) async {
   if (artist.isEmpty || title.isEmpty) return null;
@@ -996,7 +1013,7 @@ Future<String?> fetchLyrics(String artist, String title, double duration,
       (dataDuration - duration).abs() > 2) {
     return null;
   }
-  return lyrics;
+  return isRealLyrics(lyrics) ? lyrics : null;
 }
 
 Future<List<int>?> fetchCover(String url) async {

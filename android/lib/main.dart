@@ -702,8 +702,14 @@ class _HomePageState extends State<HomePage> {
           cover = await fetchCover(meta.artworkUrl);
         }
         setState(() => currentStage = 'پیدا کردن متن آهنگ');
-        final lyrics = await fetchLyrics(
+        var lyrics = await fetchLyrics(
             meta.artist, meta.title, row.duration, meta.album);
+        if (lyrics == null) {
+          final existing = (backup[row.file]?['lyrics'] ?? '') as String;
+          if (existing.isNotEmpty && !isRealLyrics(existing)) {
+            lyrics = ''; // واترمارک سایت پاک شود
+          }
+        }
         setState(() => currentStage =
             cleaned ? 'تمیزکردن واترمارک و نوشتن تگ' : 'نوشتن تگ روی فایل');
         await writeTags(
