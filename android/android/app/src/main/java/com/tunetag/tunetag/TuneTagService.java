@@ -13,7 +13,7 @@ import android.content.pm.ServiceInfo;
 import android.os.Build;
 import android.os.IBinder;
 
-public class TagNavaService extends Service {
+public class TuneTagService extends Service {
     public static final String CHANNEL_ID = "tunetag_progress";
     public static final int NOTIF_ID = 1001;
     public static final int DONE_NOTIF_ID = 1002;
