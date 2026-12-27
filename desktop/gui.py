@@ -27,8 +27,9 @@ import time
 import urllib.request
 from pathlib import Path
 
-from PySide6.QtCore import (QEasingCurve, QObject, QPointF, QPropertyAnimation,
-                            QRectF, Qt, QThread, QTimer, QUrl, Signal)
+from PySide6.QtCore import (QEasingCurve, QObject, QPoint, QPointF,
+                            QPropertyAnimation, Property, QRectF, QSettings,
+                            Qt, QThread, QTimer, QUrl, Signal)
 from PySide6.QtGui import (QBrush, QColor, QDesktopServices, QFont,
                            QFontDatabase, QFontMetrics,
                            QIcon, QImage, QLinearGradient, QPainter, QPainterPath,
@@ -111,6 +112,7 @@ LINE = "rgba(255,255,255,0.16)"
 GOLD = "#e8b34b"
 CREAM = "#f7ead2"
 MUTED = "#b8a6a0"
+APP_VERSION = "1.0.4"
 
 STYLE = f"""
 QWidget {{ color: #f5efe9;
@@ -239,6 +241,49 @@ QPushButton#danger {{ border-color: rgba(251,122,147,0.5);
 QPushButton#danger:hover {{ background: rgba(251,122,147,0.12);
                             border-color: rgba(251,122,147,0.8); }}
 """
+
+# تم روشن/تیره؛ پالت روشن هم‌خانواده‌ی اندروید (Pal.lightPal)
+LIGHT = False
+
+
+def text_color():
+    return "#2b1a1e" if LIGHT else CREAM
+
+
+def muted_color():
+    return "#7a5c58" if LIGHT else MUTED
+
+
+def make_style(light):
+    """STYLE تیره است؛ روشن با جایگزینی رنگ‌ها از همان ساخته می‌شود."""
+    if not light:
+        return STYLE
+    css = STYLE
+    # متن روی دکمه/ناوبری شرابی روشن می‌ماند
+    css = css.replace("QLabel#navItemActive { color: #f7ead2;",
+                      "QLabel#navItemActive { color: #fff7e8;")
+    for dark, lite in [
+        ("#fff7e8", "#2b1a1e"), ("#f5efe9", "#2b1a1e"),
+        ("#f7ead2", "#7a1f2b"), ("#b8a6a0", "#7a5c58"),
+        ("#cbb8b0", "#5c4440"), ("#c9ada2", "#7a5c58"),
+        ("#e6cfc4", "#7a5c58"), ("#8a7670", "#9a7a72"),
+        ("#9b857e", "#9a7a72"), ("#1d1216", "#f7efe6"),
+        ("#241419", "#ffffff"),
+        ("rgba(255,240,215,", "rgba(122,31,43,"),
+        ("rgba(255,255,255,", "rgba(122,31,43,"),
+        ("rgba(0,0,0,0.28)", "rgba(255,255,255,0.75)"),
+        ("rgba(0,0,0,0.30)", "rgba(255,255,255,0.75)"),
+        ("rgba(0,0,0,0.25)", "rgba(255,255,255,0.70)"),
+        ("rgba(0,0,0,0.18)", "rgba(122,31,43,0.08)"),
+        ("rgba(200,180,170,0.45)", "rgba(122,92,88,0.55)"),
+        ("rgba(122,31,43,0.30)", "rgba(243,217,220,0.65)"),
+    ]:
+        css = css.replace(dark, lite)
+    # ناوبری فعال شرابی می‌ماند و متنش روشن
+    css = css.replace("QLabel#navItemActive { color: #2b1a1e;",
+                      "QLabel#navItemActive { color: #fff7e8;")
+    return css
+
 
 _FA_DIGITS = str.maketrans("0123456789", "۰۱۲۳۴۵۶۷۸۹")
 
@@ -372,9 +417,14 @@ class AuroraWidget(QWidget):
         p = QPainter(pix)
         p.setRenderHint(QPainter.Antialiasing)
         base = QLinearGradient(0, 0, self.width(), self.height())
-        base.setColorAt(0, QColor("#1c0d13"))
-        base.setColorAt(0.5, QColor(INK))
-        base.setColorAt(1, QColor("#140a10"))
+        if LIGHT:
+            base.setColorAt(0, QColor("#f0dcc8"))
+            base.setColorAt(0.5, QColor("#f7efe6"))
+            base.setColorAt(1, QColor("#f3d9dc"))
+        else:
+            base.setColorAt(0, QColor("#1c0d13"))
+            base.setColorAt(0.5, QColor(INK))
+            base.setColorAt(1, QColor("#140a10"))
         p.fillRect(pix.rect(), base)
         w, h = self.width(), self.height()
         glows = [  # (x, y, شعاع, رنگ, آلفا) — ملایم، مثل preview3
@@ -386,6 +436,8 @@ class AuroraWidget(QWidget):
             (w * 0.12, h * 0.18, w * 0.34, "#e8b34b", 30),
         ]
         for x, y, r, color, alpha in glows:
+            if LIGHT:
+                alpha = int(alpha * 0.35)
             grad = QRadialGradient(x, y, r)
             c = QColor(color)
             c.setAlpha(alpha)
@@ -400,7 +452,8 @@ class AuroraWidget(QWidget):
         # وینیت لبه‌ها برای تمرکز روی محتوا و خوانایی متن
         vig = QRadialGradient(w / 2, h / 2, max(w, h) * 0.78)
         vig.setColorAt(0.62, QColor(0, 0, 0, 0))
-        vig.setColorAt(1, QColor(0, 0, 0, 90))
+        vig.setColorAt(1, QColor(122, 31, 43, 36) if LIGHT
+                       else QColor(0, 0, 0, 90))
         p.fillRect(pix.rect(), vig)
         p.end()
         return pix
@@ -428,7 +481,7 @@ class AuroraWidget(QWidget):
             # گرادیان افقی شرابی→طلایی روی خود نوار موج
             grad = QLinearGradient(0, 0, w, 0)
             c1 = QColor(color)
-            c1.setAlpha(alpha)
+            c1.setAlpha(int(alpha * 0.45) if LIGHT else alpha)
             c2 = QColor(GOLD if color != GOLD else "#9c2438")
             c2.setAlpha(max(alpha - 10, 6))
             grad.setColorAt(0, c1)
@@ -468,10 +521,15 @@ class PanelFrame(QFrame):
         path = QPainterPath()
         path.addRoundedRect(rect, self.radius, self.radius)
         body = QLinearGradient(0, 0, 0, self.height())
-        body.setColorAt(0, QColor(46, 22, 28, 205))
-        body.setColorAt(1, QColor(26, 14, 18, 218))
+        if LIGHT:
+            body.setColorAt(0, QColor(255, 255, 255, 225))
+            body.setColorAt(1, QColor(247, 239, 230, 235))
+        else:
+            body.setColorAt(0, QColor(46, 22, 28, 205))
+            body.setColorAt(1, QColor(26, 14, 18, 218))
         p.fillPath(path, body)
-        p.setPen(QPen(QColor(255, 235, 220, 30), 1))
+        p.setPen(QPen(QColor(122, 31, 43, 48) if LIGHT
+                      else QColor(255, 235, 220, 30), 1))
         p.setBrush(Qt.NoBrush)
         p.drawPath(path)
         p.end()
@@ -682,8 +740,10 @@ class ShimmerProgressBar(QProgressBar):
         radius = rect.height() / 2
         track = QPainterPath()
         track.addRoundedRect(rect, radius, radius)
-        p.fillPath(track, QColor(255, 255, 255, 26))
-        p.setPen(QPen(QColor(255, 255, 255, 36), 1))
+        p.fillPath(track, QColor(122, 31, 43, 30) if LIGHT
+                   else QColor(255, 255, 255, 26))
+        p.setPen(QPen(QColor(122, 31, 43, 40) if LIGHT
+                      else QColor(255, 255, 255, 36), 1))
         p.setBrush(Qt.NoBrush)
         p.drawPath(track)
         # بخش پرشده؛ در حالت نامعین (range صفر) تکه‌ی متحرک
@@ -1109,6 +1169,142 @@ class ApplyWorker(QThread):
         self.all_done.emit(result)
 
 
+class GearButton(QWidget):
+    """چرخ‌دنده‌ی تنظیمات؛ با کلیک یک دور می‌چرخد."""
+    clicked = Signal()
+
+    def __init__(self, size=40):
+        super().__init__()
+        self.setFixedSize(size, size)
+        self.setCursor(Qt.PointingHandCursor)
+        self._angle = 0.0
+        self._anim = QPropertyAnimation(self, b"angle", self)
+        self._anim.setDuration(600)
+        self._anim.setEasingCurve(QEasingCurve.OutCubic)
+
+    def _get_angle(self):
+        return self._angle
+
+    def _set_angle(self, value):
+        self._angle = value
+        self.update()
+
+    angle = Property(float, _get_angle, _set_angle)
+
+    def spin(self):
+        self._anim.stop()
+        self._anim.setStartValue(self._angle)
+        self._anim.setEndValue(self._angle + 360)
+        self._anim.start()
+
+    def mousePressEvent(self, event):
+        self.spin()
+        self.clicked.emit()
+
+    def paintEvent(self, _event):
+        p = QPainter(self)
+        p.setRenderHint(QPainter.Antialiasing)
+        p.translate(self.width() / 2, self.height() / 2)
+        p.rotate(self._angle)
+        font = QFont()
+        font.setPixelSize(int(self.height() * 0.72))
+        p.setFont(font)
+        p.setPen(QColor(muted_color()))
+        p.drawText(QRectF(-self.width() / 2, -self.height() / 2,
+                          self.width(), self.height()),
+                   Qt.AlignCenter, "⚙")
+        p.end()
+
+
+class SettingsPanel(QFrame):
+    """سایدبار تنظیمات؛ از لبه‌ی راست با انیمیشن می‌آید."""
+
+    def __init__(self, parent, on_restore, on_github, on_theme=None):
+        super().__init__(parent)
+        self.setObjectName("settingsPanel")
+        self._on_theme = on_theme
+        self.setFixedWidth(300)
+        box = QVBoxLayout(self)
+        box.setContentsMargins(24, 28, 24, 24)
+        box.setSpacing(8)
+        self._title = QLabel("تنظیمات")
+        box.addWidget(self._title)
+        box.addSpacing(14)
+        head = QLabel("ایمنی")
+        head.setObjectName("navHead")
+        box.addWidget(head)
+        restore_btn = QPushButton("بازگردانی از بکاپ")
+        restore_btn.setCursor(Qt.PointingHandCursor)
+        restore_btn.clicked.connect(on_restore)
+        box.addWidget(restore_btn)
+        box.addSpacing(14)
+        head2 = QLabel("درباره")
+        head2.setObjectName("navHead")
+        box.addWidget(head2)
+        github_btn = QPushButton("⎇  GitHub")
+        github_btn.setObjectName("githubBtn")
+        github_btn.setCursor(Qt.PointingHandCursor)
+        github_btn.setLayoutDirection(Qt.LeftToRight)
+        github_btn.clicked.connect(on_github)
+        box.addWidget(github_btn)
+        self._version = QLabel(f"نسخه {APP_VERSION}")
+        box.addWidget(self._version)
+        box.addSpacing(14)
+        head3 = QLabel("ظاهر")
+        head3.setObjectName("navHead")
+        box.addWidget(head3)
+        self.theme_check = QCheckBox("تم روشن")
+        self.theme_check.setCursor(Qt.PointingHandCursor)
+        self.theme_check.toggled.connect(
+            lambda v: self._on_theme(v) if self._on_theme else None)
+        box.addWidget(self.theme_check)
+        self.set_theme(LIGHT)
+        box.addStretch(1)
+        self.hide()
+        self._hide_connected = False
+        self._anim = QPropertyAnimation(self, b"pos", self)
+        self._anim.setDuration(340)
+        self._anim.setEasingCurve(QEasingCurve.OutCubic)
+
+    def set_theme(self, light):
+        self.setStyleSheet(
+            "#settingsPanel { background: %s;"
+            " border-left: 1px solid rgba(232,179,75,0.35); }"
+            % ("#ffffff" if light else "#26161c"))
+        self._title.setStyleSheet(
+            f"color: {text_color()}; font-size: 20px; font-weight: 800;")
+        self._version.setStyleSheet(
+            f"color: {muted_color()}; font-size: 13px;")
+        if self.theme_check.isChecked() != light:
+            self.theme_check.blockSignals(True)
+            self.theme_check.setChecked(light)
+            self.theme_check.blockSignals(False)
+
+    def toggle(self):
+        parent = self.parentWidget()
+        h = parent.height()
+        self.resize(self.width(), h)
+        if self.isVisible():
+            self._anim.stop()
+            self._anim.setStartValue(self.pos())
+            self._anim.setEndValue(QPoint(parent.width(), 0))
+            if not self._hide_connected:
+                self._anim.finished.connect(self.hide)
+                self._hide_connected = True
+            self._anim.start()
+        else:
+            if self._hide_connected:
+                self._anim.finished.disconnect(self.hide)
+                self._hide_connected = False
+            self.move(parent.width(), 0)
+            self.show()
+            self.raise_()
+            self._anim.stop()
+            self._anim.setStartValue(self.pos())
+            self._anim.setEndValue(QPoint(parent.width() - self.width(), 0))
+            self._anim.start()
+
+
 class MainWindow(QMainWindow):
     def __init__(self):
         super().__init__()
@@ -1143,15 +1339,42 @@ class MainWindow(QMainWindow):
         self._dot_timer.timeout.connect(self._tick_dots)
 
         root = AuroraWidget()
+        self._root = root
         self.setCentralWidget(root)
         layout = QHBoxLayout(root)  # در RTL سایدبار سمت راست می‌نشیند
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(0)
         layout.addWidget(self._sidebar())
         layout.addWidget(self._main(), 1)
+        self.settings_panel = SettingsPanel(
+            root, on_restore=lambda: self.restore(),
+            on_github=lambda: QDesktopServices.openUrl(
+                QUrl("https://github.com/iGhermezi/tagnava")),
+            on_theme=lambda v: self.apply_theme(v, save=True))
+        saved = QSettings("iGhermezi", "TagNava").value(
+            "theme/light", False, type=bool)
+        if saved:
+            self.apply_theme(True)
         self._clock = AnimationClock.instance()
         self._clock.set_mode("idle")
         self._clock.start()
+
+    def apply_theme(self, light, save=False):
+        global LIGHT
+        LIGHT = bool(light)
+        app = QApplication.instance()
+        if app is not None:
+            app.setStyleSheet(make_style(LIGHT))
+        if save:
+            QSettings("iGhermezi", "TagNava").setValue(
+                "theme/light", LIGHT)
+        self.settings_panel.set_theme(LIGHT)
+        self.empty_title.setStyleSheet(
+            f"font-size: 21px; font-weight: 800; color: {text_color()};")
+        self._root._base_cache = None
+        for w in self.findChildren(QWidget):
+            w.update()
+        self.update()
 
     def showEvent(self, event):
         super().showEvent(event)
@@ -1191,6 +1414,10 @@ class MainWindow(QMainWindow):
         brand.setLayoutDirection(Qt.LeftToRight)
         brand_row.addWidget(brand)
         brand_row.addStretch(1)
+        self.gear_btn = GearButton(40)
+        self.gear_btn.clicked.connect(
+            lambda: self.settings_panel.toggle())
+        brand_row.addWidget(self.gear_btn)
         box.addLayout(brand_row)
         box.addSpacing(22)
 
@@ -1653,7 +1880,7 @@ class MainWindow(QMainWindow):
         self.empty_title = QLabel("هنوز اسکنی انجام نشده")
         self.empty_title.setAlignment(Qt.AlignCenter)
         self.empty_title.setStyleSheet(
-            f"font-size: 21px; font-weight: 800; color: {CREAM};")
+            f"font-size: 21px; font-weight: 800; color: {text_color()};")
         box.addWidget(self.empty_title)
         return wrap
 
@@ -2014,7 +2241,7 @@ class MainWindow(QMainWindow):
         item.setTextAlignment(Qt.AlignLeft | Qt.AlignVCenter)
         if bold:
             item.setFont(QFont(FONT_FAMILY, 10, QFont.Bold))
-            item.setForeground(QColor(CREAM))
+            item.setForeground(QColor(text_color()))
         return item
 
     def _selected_rows(self):
@@ -2101,7 +2328,7 @@ class MainWindow(QMainWindow):
             state = QLabel("○")
             state.setFixedWidth(26)
             state.setAlignment(Qt.AlignCenter)
-            state.setStyleSheet(f"color: {MUTED}; font-size: 16px;")
+            state.setStyleSheet(f"color: {muted_color()}; font-size: 16px;")
             h.addWidget(state)
             tile = QLabel()
             tile.setFixedSize(38, 38)
@@ -2123,9 +2350,11 @@ class MainWindow(QMainWindow):
             info.setObjectName("sumLab")
             h.addWidget(info)
             holder.setStyleSheet(
-                "QWidget#queueRow { background: rgba(255,255,255,0.03);"
-                " border: 1px solid rgba(255,255,255,0.06);"
-                " border-radius: 12px; }")
+                "QWidget#queueRow { background: %s;"
+                " border: 1px solid %s; border-radius: 12px; }"
+                % (("rgba(122,31,43,0.04)", "rgba(122,31,43,0.12)")
+                   if LIGHT else
+                   ("rgba(255,255,255,0.03)", "rgba(255,255,255,0.06)")))
             item = QListWidgetItem(self.queue_list)
             item.setSizeHint(holder.sizeHint())
             self.queue_list.addItem(item)
@@ -2137,16 +2366,18 @@ class MainWindow(QMainWindow):
     def _set_queue_state(self, i, kind, info_text):
         w = self.queue_widgets[i]
         styles = {
-            "pending": ("○", MUTED, "rgba(255,255,255,0.03)",
-                        "rgba(255,255,255,0.06)"),
+            "pending": ("○", muted_color(),
+                        "rgba(122,31,43,0.04)" if LIGHT else "rgba(255,255,255,0.03)",
+                        "rgba(122,31,43,0.12)" if LIGHT else "rgba(255,255,255,0.06)"),
             "current": ("◐", GOLD, "rgba(122,31,43,0.32)",
                         "rgba(232,179,75,0.55)"),
             "done": ("✓", "#3ecf8e", "rgba(62,207,142,0.07)",
                      "rgba(62,207,142,0.28)"),
             "failed": ("✕", "#fb7a93", "rgba(251,122,147,0.08)",
                        "rgba(251,122,147,0.35)"),
-            "skipped": ("—", MUTED, "rgba(255,255,255,0.02)",
-                        "rgba(255,255,255,0.05)"),
+            "skipped": ("—", muted_color(),
+                        "rgba(122,31,43,0.03)" if LIGHT else "rgba(255,255,255,0.02)",
+                        "rgba(122,31,43,0.10)" if LIGHT else "rgba(255,255,255,0.05)"),
         }
         icon, color, bg, border = styles[kind]
         w["state"].setText(icon)
@@ -2160,8 +2391,8 @@ class MainWindow(QMainWindow):
             f" border: 1px solid {border}; border-radius: 12px; }}")
         w["name"].setStyleSheet(
             "font-weight: 700; font-size: 13.5px;"
-            + (f" color: {MUTED};" if kind in ("pending", "skipped")
-               else " color: #fff7e8;"))
+            + (f" color: {muted_color()};" if kind in ("pending", "skipped")
+               else f" color: {text_color()};"))
 
     def _update_apply_header(self):
         total = len(self.apply_queue)

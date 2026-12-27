@@ -18,7 +18,14 @@ public class MainActivity extends FlutterActivity {
         super.configureFlutterEngine(flutterEngine);
         new MethodChannel(flutterEngine.getDartExecutor().getBinaryMessenger(), "tunetag/storage")
             .setMethodCallHandler((call, result) -> {
-                if (call.method.equals("hasAllFiles")) {
+                if (call.method.equals("getVersion")) {
+                    try {
+                        result.success(getPackageManager()
+                            .getPackageInfo(getPackageName(), 0).versionName);
+                    } catch (Exception e) {
+                        result.success(null);
+                    }
+                } else if (call.method.equals("hasAllFiles")) {
                     result.success(Build.VERSION.SDK_INT < 30
                         || Environment.isExternalStorageManager());
                 } else if (call.method.equals("requestAllFiles")) {

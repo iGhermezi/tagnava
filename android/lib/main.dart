@@ -10,13 +10,31 @@ import 'package:flutter/services.dart';
 import 'engine.dart';
 import 'tags.dart';
 
+/// پالت رنگ؛ تم تیره/روشن با تعویض همین یک نمونه عوض می‌شود.
+class Pal {
+  final Color bg, card, cream, muted, deep, gradientTop, border, borderStrong;
+  final bool light;
+  const Pal({required this.bg, required this.card, required this.cream,
+      required this.muted, required this.deep, required this.gradientTop,
+      required this.border, required this.borderStrong, required this.light});
+  static const dark = Pal(
+    bg: Color(0xFF1D1216), card: Color(0xFF2A1A20),
+    cream: Color(0xFFF5EFE9), muted: Color(0xFFE6CFC4),
+    deep: Color(0xFF5E1220), gradientTop: Color(0xFF4A1620),
+    border: Color(0x33E6CFC4), borderStrong: Color(0x55E6CFC4),
+    light: false);
+  static const lightPal = Pal(
+    bg: Color(0xFFF7EFE6), card: Color(0xFFFFFFFF),
+    cream: Color(0xFF2B1A1E), muted: Color(0xFF7A5C58),
+    deep: Color(0xFFF3D9DC), gradientTop: Color(0xFFF0DCC8),
+    border: Color(0x337A1F2B), borderStrong: Color(0x557A1F2B),
+    light: true);
+}
+
+Pal pal = Pal.dark;
 const kBg = Color(0xFF1D1216);
-const kCard = Color(0xFF2A1A20);
 const kBurgundy = Color(0xFF7A1F2B);
-const kBurgundyDeep = Color(0xFF5E1220);
 const kGold = Color(0xFFE8B34B);
-const kCream = Color(0xFFF5EFE9);
-const kMuted = Color(0xFFE6CFC4);
 const kCertain = Color(0xFF3ECF8E);
 const kUncertain = Color(0xFFF0B35E);
 const kCleaned = Color(0xFF6CB2F5);
@@ -81,34 +99,110 @@ SongRow rowFromJson(Map<String, dynamic> j) => SongRow(
 
 void main() => runApp(const TagNavaApp());
 
-class TagNavaApp extends StatelessWidget {
+String _faDigits(String s) => s.replaceAllMapped(RegExp(r'[0-9]'), (m) => '۰۱۲۳۴۵۶۷۸۹'[int.parse(m[0]!)]).replaceAll('.', '٫');
+
+class TagNavaApp extends StatefulWidget {
   const TagNavaApp({super.key});
   @override
+  State<TagNavaApp> createState() => _TagNavaAppState();
+}
+
+class _TagNavaAppState extends State<TagNavaApp> {
+  bool light = false;
+
+  File get _themeFile =>
+      File('${Directory.systemTemp.path}/tagnava_theme.txt');
+
+  @override
+  void initState() {
+    super.initState();
+    _themeFile.readAsString().then((v) {
+      if (mounted && v.trim() == 'light') setState(() => light = true);
+    }).catchError((_) {});
+  }
+
+  void _setLight(bool v) {
+    setState(() => light = v);
+    _themeFile.writeAsString(v ? 'light' : 'dark').catchError((_) => _themeFile);
+  }
+
+  @override
   Widget build(BuildContext context) {
+    pal = light ? Pal.lightPal : Pal.dark;
     return MaterialApp(
       title: 'TagNava',
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
-        brightness: Brightness.dark,
-        scaffoldBackgroundColor: kBg,
+        brightness: light ? Brightness.light : Brightness.dark,
+        scaffoldBackgroundColor: pal.bg,
         fontFamily: 'Vazirmatn',
-        colorScheme: const ColorScheme.dark(
+        colorScheme: ColorScheme(
+          brightness: light ? Brightness.light : Brightness.dark,
           primary: kGold,
-          surface: kCard,
-          onSurface: kCream,
+          onPrimary: const Color(0xFF2A1A05),
+          secondary: kGold,
+          onSecondary: const Color(0xFF2A1A05),
+          error: kUnknown,
+          onError: pal.cream,
+          surface: pal.card,
+          onSurface: pal.cream,
         ),
         checkboxTheme: CheckboxThemeData(
           fillColor: WidgetStateProperty.resolveWith(
               (s) => s.contains(WidgetState.selected) ? kGold : Colors.transparent),
           checkColor: const WidgetStatePropertyAll(Color(0xFF2A1A05)),
-          side: const BorderSide(color: kMuted, width: 1.4),
+          side: BorderSide(color: pal.muted, width: 1.4),
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
         ),
       ),
-      home: const Directionality(
+      home: Directionality(
         textDirection: TextDirection.rtl,
-        child: HomePage(),
+        child: HomePage(light: light, onLightChanged: _setLight),
       ),
+    );
+  }
+}
+
+/// ورود نرم کارت‌ها؛ با خاموش بودن انیمیشن سیستم، بی‌حرکت.
+class Entrance extends StatelessWidget {
+  final int index;
+  final Widget child;
+  const Entrance({super.key, required this.index, required this.child});
+  @override
+  Widget build(BuildContext context) {
+    if (MediaQuery.of(context).disableAnimations) return child;
+    final delay = (index.clamp(0, 8)) * 45;
+    return TweenAnimationBuilder<double>(
+      tween: Tween(begin: 0, end: 1),
+      duration: Duration(milliseconds: 420 + delay),
+      curve: Curves.easeOutCubic,
+      builder: (_, t, c) {
+        final v = ((t * (420 + delay) - delay) / 420).clamp(0.0, 1.0);
+        return Opacity(
+          opacity: v,
+          child: Transform.translate(offset: Offset(0, 14 * (1 - v)), child: c),
+        );
+      },
+      child: child,
+    );
+  }
+}
+
+/// شمارنده‌ی متحرک عددها.
+class AnimatedCount extends StatelessWidget {
+  final int value;
+  final TextStyle style;
+  const AnimatedCount(this.value, {super.key, required this.style});
+  @override
+  Widget build(BuildContext context) {
+    if (MediaQuery.of(context).disableAnimations) {
+      return Text(faNum(value), style: style);
+    }
+    return TweenAnimationBuilder<int>(
+      tween: IntTween(begin: 0, end: value),
+      duration: const Duration(milliseconds: 700),
+      curve: Curves.easeOutCubic,
+      builder: (_, v, __) => Text(faNum(v), style: style),
     );
   }
 }
@@ -116,7 +210,11 @@ class TagNavaApp extends StatelessWidget {
 enum Phase { empty, scanning, results, applying, done }
 
 class HomePage extends StatefulWidget {
-  const HomePage({super.key});
+  final bool light;
+  final ValueChanged<bool> onLightChanged;
+  const HomePage({super.key, this.light = false,
+      this.onLightChanged = _noop});
+  static void _noop(bool _) {}
   @override
   State<HomePage> createState() => _HomePageState();
 }
@@ -130,6 +228,7 @@ class _HomePageState extends State<HomePage> {
   double scanProgress = 0;
   double _gearTurns = 0;
   final _scaffoldKey = GlobalKey<ScaffoldState>();
+  String appVersion = '—';
 
   // apply state
   List<SongRow> queue = [];
@@ -272,17 +371,17 @@ class _HomePageState extends State<HomePage> {
         builder: (ctx) => Directionality(
           textDirection: TextDirection.rtl,
           child: AlertDialog(
-            backgroundColor: kCard,
-            title: const Text('اتصال اینترنت قطع شد',
-                style: TextStyle(fontFamily: 'Vazirmatn', color: kCream)),
+            backgroundColor: pal.card,
+            title: Text('اتصال اینترنت قطع شد',
+                style: TextStyle(fontFamily: 'Vazirmatn', color: pal.cream)),
             actions: [
               TextButton(
                   onPressed: () => Navigator.pop(ctx, false),
-                  child: const Text('لغو')),
+                  child: Text('لغو')),
               FilledButton(
                   style: FilledButton.styleFrom(backgroundColor: kGold),
                   onPressed: () => Navigator.pop(ctx, true),
-                  child: const Text('ادامه از همان‌جا',
+                  child: Text('ادامه از همان‌جا',
                       style: TextStyle(color: Color(0xFF2A1A05)))),
             ],
           ),
@@ -339,23 +438,23 @@ class _HomePageState extends State<HomePage> {
       builder: (ctx) => Directionality(
         textDirection: TextDirection.rtl,
         child: AlertDialog(
-          backgroundColor: kCard,
-          title: const Text('ادامه‌ی کار قبلی؟',
-              style: TextStyle(fontFamily: 'Vazirmatn', color: kCream)),
+          backgroundColor: pal.card,
+          title: Text('ادامه‌ی کار قبلی؟',
+              style: TextStyle(fontFamily: 'Vazirmatn', color: pal.cream)),
           content: Text(
               type == 'apply'
                   ? 'اعمال تغییرات نیمه‌کاره مانده است.'
                   : 'اسکن نیمه‌کاره مانده است.',
-              style: const TextStyle(
-                  fontFamily: 'Vazirmatn', color: kMuted)),
+              style: TextStyle(
+                  fontFamily: 'Vazirmatn', color: pal.muted)),
           actions: [
             TextButton(
                 onPressed: () => Navigator.pop(ctx, false),
-                child: const Text('شروع از اول')),
+                child: Text('شروع از اول')),
             FilledButton(
                 style: FilledButton.styleFrom(backgroundColor: kGold),
                 onPressed: () => Navigator.pop(ctx, true),
-                child: const Text('ادامه',
+                child: Text('ادامه',
                     style: TextStyle(color: Color(0xFF2A1A05)))),
           ],
         ),
@@ -409,6 +508,9 @@ class _HomePageState extends State<HomePage> {
   @override
   void initState() {
     super.initState();
+    _channel.invokeMethod<String>('getVersion').then((v) {
+      if (mounted && v != null) setState(() => appVersion = v);
+    }).catchError((_) {});
     if (demo.isNotEmpty) {
       _seedDemo();
     } else {
@@ -982,17 +1084,17 @@ class _HomePageState extends State<HomePage> {
       builder: (ctx) => Directionality(
         textDirection: TextDirection.rtl,
         child: AlertDialog(
-          backgroundColor: kCard,
-          title: const Text('بکاپ پاک شود؟',
-              style: TextStyle(fontFamily: 'Vazirmatn', color: kCream)),
+          backgroundColor: pal.card,
+          title: Text('بکاپ پاک شود؟',
+              style: TextStyle(fontFamily: 'Vazirmatn', color: pal.cream)),
           actions: [
             TextButton(
                 onPressed: () => Navigator.pop(ctx, false),
-                child: const Text('نه')),
+                child: Text('نه')),
             FilledButton(
                 style: FilledButton.styleFrom(backgroundColor: kGold),
                 onPressed: () => Navigator.pop(ctx, true),
-                child: const Text('بله',
+                child: Text('بله',
                     style: TextStyle(color: Color(0xFF2A1A05)))),
           ],
         ),
@@ -1037,11 +1139,11 @@ class _HomePageState extends State<HomePage> {
       key: _scaffoldKey,
       endDrawer: _settingsDrawer(),
       body: Container(
-        decoration: const BoxDecoration(
+        decoration: BoxDecoration(
           gradient: RadialGradient(
             center: Alignment(0.9, -0.9),
             radius: 1.6,
-            colors: [Color(0xFF4A1620), kBg],
+            colors: [pal.gradientTop, pal.bg],
           ),
         ),
         child: SafeArea(
@@ -1066,15 +1168,15 @@ class _HomePageState extends State<HomePage> {
             borderRadius: BorderRadius.circular(12),
             child: Image.asset('assets/icon.png', width: 44, height: 44),
           ),
-          const SizedBox(width: 12),
-          const Column(
+          SizedBox(width: 12),
+          Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text('TagNava',
                   style: TextStyle(
-                      fontSize: 22, fontWeight: FontWeight.w800, color: kCream)),
+                      fontSize: 22, fontWeight: FontWeight.w800, color: pal.cream)),
               Text('تگ، کاور و متن آهنگ‌ها را مرتب کن',
-                  style: TextStyle(fontSize: 13, color: kMuted)),
+                  style: TextStyle(fontSize: 13, color: pal.muted)),
             ],
           ),
           const Spacer(),
@@ -1086,7 +1188,7 @@ class _HomePageState extends State<HomePage> {
                   ? Duration.zero
                   : const Duration(milliseconds: 600),
               curve: Curves.easeOutCubic,
-              child: const Icon(Icons.settings, color: kMuted),
+              child: Icon(Icons.settings, color: pal.muted),
             ),
           ),
         ],
@@ -1101,30 +1203,44 @@ class _HomePageState extends State<HomePage> {
 
   Widget _settingsDrawer() {
     return Drawer(
-      backgroundColor: kCard,
+      backgroundColor: pal.card,
       child: SafeArea(
         child: ListView(
           children: [
-            const Padding(
+            Padding(
               padding: EdgeInsets.all(16),
               child: Text('تنظیمات',
                   style: TextStyle(
-                      color: kCream,
+                      color: pal.cream,
                       fontSize: 20,
                       fontWeight: FontWeight.w800)),
             ),
-            const ListTile(
+            ListTile(
+              title: Text('ظاهر',
+                  style:
+                      TextStyle(color: kGold, fontWeight: FontWeight.w700)),
+            ),
+            SwitchListTile(
+              secondary: Icon(
+                  widget.light ? Icons.light_mode : Icons.dark_mode,
+                  color: pal.cream),
+              title: Text('تم روشن', style: TextStyle(color: pal.cream)),
+              value: widget.light,
+              activeColor: kGold,
+              onChanged: widget.onLightChanged,
+            ),
+            ListTile(
               title: Text('ایمنی',
                   style:
                       TextStyle(color: kGold, fontWeight: FontWeight.w700)),
             ),
             ListTile(
-              leading: const Icon(Icons.restore, color: kCream),
-              title: const Text('بازگردانی از بکاپ',
-                  style: TextStyle(color: kCream)),
+              leading: Icon(Icons.restore, color: pal.cream),
+              title: Text('بازگردانی از بکاپ',
+                  style: TextStyle(color: pal.cream)),
               subtitle: Text(
                   folder == null ? 'اول پوشه‌ی آهنگ‌ها را انتخاب کن' : folder!,
-                  style: const TextStyle(color: kMuted, fontSize: 12)),
+                  style: TextStyle(color: pal.muted, fontSize: 12)),
               onTap: folder == null
                   ? null
                   : () {
@@ -1132,19 +1248,19 @@ class _HomePageState extends State<HomePage> {
                       restore();
                     },
             ),
-            const ListTile(
+            ListTile(
               title: Text('درباره',
                   style:
                       TextStyle(color: kGold, fontWeight: FontWeight.w700)),
             ),
             ListTile(
-              leading: const Icon(Icons.code, color: kCream),
-              title: const Text('GitHub', style: TextStyle(color: kCream)),
+              leading: Icon(Icons.code, color: pal.cream),
+              title: Text('GitHub', style: TextStyle(color: pal.cream)),
               onTap: _openGitHub,
             ),
-            const ListTile(
-              leading: Icon(Icons.info_outline, color: kCream),
-              title: Text('نسخه ۱٫۰٫۲', style: TextStyle(color: kCream)),
+            ListTile(
+              leading: Icon(Icons.info_outline, color: pal.cream),
+              title: Text('نسخه ${_faDigits(appVersion)}', style: TextStyle(color: pal.cream)),
             ),
           ],
         ),
@@ -1175,7 +1291,7 @@ class _HomePageState extends State<HomePage> {
         foregroundColor: const Color(0xFF2A1A05),
         padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 14),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-        textStyle: const TextStyle(
+        textStyle: TextStyle(
             fontFamily: 'Vazirmatn', fontSize: 16, fontWeight: FontWeight.w700),
       ),
       child: Text(label),
@@ -1186,11 +1302,11 @@ class _HomePageState extends State<HomePage> {
     return OutlinedButton(
       onPressed: onTap,
       style: OutlinedButton.styleFrom(
-        foregroundColor: kCream,
-        side: const BorderSide(color: Color(0x55E6CFC4)),
+        foregroundColor: pal.cream,
+        side: BorderSide(color: pal.borderStrong),
         padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-        textStyle: const TextStyle(fontFamily: 'Vazirmatn', fontSize: 15),
+        textStyle: TextStyle(fontFamily: 'Vazirmatn', fontSize: 15),
       ),
       child: Text(label),
     );
@@ -1202,30 +1318,45 @@ class _HomePageState extends State<HomePage> {
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          const Icon(Icons.album, size: 110, color: kBurgundy),
-          const SizedBox(height: 18),
-          const Text('هنوز اسکنی انجام نشده',
+          Container(
+            width: 168, height: 168,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              gradient: RadialGradient(colors: [
+                kBurgundy.withOpacity(0.55),
+                kBurgundy.withOpacity(0.08),
+              ]),
+              border: Border.all(color: kGold.withOpacity(0.35)),
+            ),
+            child: Icon(Icons.album, size: 104,
+                color: pal.light ? kBurgundy : kGold),
+          ),
+          SizedBox(height: 22),
+          Text('هنوز اسکنی انجام نشده',
               style: TextStyle(
-                  fontSize: 20, fontWeight: FontWeight.w700, color: kCream)),
-          const SizedBox(height: 26),
+                  fontSize: 20, fontWeight: FontWeight.w700, color: pal.cream)),
+          SizedBox(height: 8),
+          Text('پوشه‌ی آهنگ‌ها را انتخاب کن تا شروع کنیم',
+              style: TextStyle(fontSize: 14, color: pal.muted)),
+          SizedBox(height: 26),
           if (folder != null)
             Padding(
               padding: const EdgeInsets.only(bottom: 14),
               child: Text(folder!,
                   textDirection: TextDirection.ltr,
-                  style: const TextStyle(color: kMuted, fontSize: 13)),
+                  style: TextStyle(color: pal.muted, fontSize: 13)),
             ),
           Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
               _ghostButton('انتخاب پوشه', pickFolder),
-              const SizedBox(width: 12),
+              SizedBox(width: 12),
               _goldButton('اسکن و شناسایی', folder == null ? null : scan),
             ],
           ),
           if (message != null) ...[
-            const SizedBox(height: 18),
-            Text(message!, style: const TextStyle(color: kUnknown)),
+            SizedBox(height: 18),
+            Text(message!, style: TextStyle(color: kUnknown)),
           ],
         ],
       ),
@@ -1238,25 +1369,26 @@ class _HomePageState extends State<HomePage> {
       child: Column(
         children: [
           Text('${faNum((scanProgress * 100).round())}٪',
-              style: const TextStyle(
+              style: TextStyle(
                   fontSize: 44, fontWeight: FontWeight.w800, color: kGold)),
-          const SizedBox(height: 16),
+          SizedBox(height: 16),
           LinearProgressIndicator(
             value: scanProgress,
             minHeight: 8,
             borderRadius: BorderRadius.circular(8),
-            backgroundColor: kCard,
-            valueColor: const AlwaysStoppedAnimation(kGold),
+            backgroundColor: pal.card,
+            valueColor: AlwaysStoppedAnimation(kGold),
           ),
-          const SizedBox(height: 16),
+          SizedBox(height: 16),
           Text(scanStatus,
               textDirection: TextDirection.ltr,
-              style: const TextStyle(color: kMuted)),
-          const SizedBox(height: 16),
+              style: TextStyle(color: pal.muted)),
+          SizedBox(height: 16),
           Expanded(
             child: ListView.builder(
-              itemCount: rows.length,
+              itemCount: rows.length < 6 ? 6 : rows.length,
               itemBuilder: (context, i) {
+                if (i >= rows.length) return _skeletonRow(i);
                 final r = rows[rows.length - 1 - i];
                 return ListTile(
                   dense: true,
@@ -1270,9 +1402,9 @@ class _HomePageState extends State<HomePage> {
                       textDirection: TextDirection.ltr,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(color: kCream, fontSize: 13)),
+                      style: TextStyle(color: pal.cream, fontSize: 13)),
                   subtitle: Text(statusLabel[r.status] ?? r.status,
-                      style: const TextStyle(color: kMuted, fontSize: 12)),
+                      style: TextStyle(color: pal.muted, fontSize: 12)),
                 );
               },
             ),
@@ -1280,6 +1412,39 @@ class _HomePageState extends State<HomePage> {
         ],
       ),
     );
+  }
+
+  Widget _skeletonRow(int i) {
+    final bar = Container(
+      height: 12,
+      decoration: BoxDecoration(
+        color: pal.muted.withOpacity(0.25),
+        borderRadius: BorderRadius.circular(6),
+      ),
+    );
+    final row = Padding(
+      padding: const EdgeInsets.symmetric(vertical: 10),
+      child: Row(children: [
+        Container(
+          width: 44, height: 44,
+          decoration: BoxDecoration(
+            color: pal.muted.withOpacity(0.2),
+            borderRadius: BorderRadius.circular(10),
+          ),
+        ),
+        SizedBox(width: 12),
+        Expanded(child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            FractionallySizedBox(widthFactor: 0.75, child: bar),
+            SizedBox(height: 8),
+            FractionallySizedBox(widthFactor: 0.45, child: bar),
+          ],
+        )),
+      ]),
+    );
+    if (MediaQuery.of(context).disableAnimations) return row;
+    return _Shimmer(delay: i * 120, child: row);
   }
 
   int _count(String status) => rows.where((r) => r.status == status).length;
@@ -1293,9 +1458,9 @@ class _HomePageState extends State<HomePage> {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
       decoration: BoxDecoration(
-        color: kCard,
+        color: pal.card,
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: const Color(0x33E6CFC4)),
+        border: Border.all(color: pal.border),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -1305,9 +1470,9 @@ class _HomePageState extends State<HomePage> {
             decoration: BoxDecoration(
                 color: statusColor[status], shape: BoxShape.circle),
           ),
-          const SizedBox(width: 7),
+          SizedBox(width: 7),
           Text('${statusLabel[status]} ${faNum(sel)}/${faNum(total)}',
-              style: const TextStyle(fontSize: 13, color: kCream)),
+              style: TextStyle(fontSize: 13, color: pal.cream)),
           if (applicable)
             SizedBox(
               width: 34, height: 34,
@@ -1347,12 +1512,12 @@ class _HomePageState extends State<HomePage> {
               Text(folder ?? '',
                   textDirection: TextDirection.ltr,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(color: kMuted, fontSize: 12)),
-              const SizedBox(height: 8),
+                  style: TextStyle(color: pal.muted, fontSize: 12)),
+              SizedBox(height: 8),
               Row(
                 children: [
                   _ghostButton('انتخاب پوشه', pickFolder),
-                  const SizedBox(width: 8),
+                  SizedBox(width: 8),
                   _goldButton('اسکن و شناسایی', scan),
                 ],
               ),
@@ -1365,7 +1530,7 @@ class _HomePageState extends State<HomePage> {
             child: Align(
               alignment: AlignmentDirectional.centerStart,
               child: Text(scanStatus,
-                  style: const TextStyle(color: kMuted, fontSize: 12)),
+                  style: TextStyle(color: pal.muted, fontSize: 12)),
             ),
           ),
         Padding(
@@ -1382,11 +1547,11 @@ class _HomePageState extends State<HomePage> {
           padding: const EdgeInsets.fromLTRB(16, 2, 16, 0),
           child: Row(
             children: [
-              const Text('حذف تکراری‌ها',
-                  style: TextStyle(color: kCream, fontSize: 15)),
+              Text('حذف تکراری‌ها',
+                  style: TextStyle(color: pal.cream, fontSize: 15)),
               if (deleteDuplicates && duplicatePaths.isNotEmpty)
                 Text('  ${faNum(duplicatePaths.length)} تکراری',
-                    style: const TextStyle(color: kUnknown, fontSize: 13)),
+                    style: TextStyle(color: kUnknown, fontSize: 13)),
               const Spacer(),
               Switch(
                 value: deleteDuplicates,
@@ -1403,31 +1568,30 @@ class _HomePageState extends State<HomePage> {
           margin: const EdgeInsets.fromLTRB(16, 6, 16, 10),
           padding: const EdgeInsets.all(14),
           decoration: BoxDecoration(
-            color: kCard,
+            color: pal.card,
             borderRadius: BorderRadius.circular(18),
-            border: Border.all(color: const Color(0x33E6CFC4)),
+            border: Border.all(color: pal.border),
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Row(
                 children: [
-                  const Text('خلاصه‌ی تغییرات',
+                  Text('خلاصه‌ی تغییرات',
                       style: TextStyle(
-                          fontWeight: FontWeight.w700, color: kCream)),
+                          fontWeight: FontWeight.w700, color: pal.cream)),
                   const Spacer(),
                   Text('${faNum(selected)} آهنگ انتخاب شده',
-                      style: const TextStyle(color: kGold, fontSize: 18,
+                      style: TextStyle(color: kGold, fontSize: 18,
                           fontWeight: FontWeight.w800)),
                 ],
               ),
-              const SizedBox(height: 10),
+              SizedBox(height: 10),
               Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  _summaryItem('تگ رسمی + کاور + متن', official, kCertain),
-                  _summaryItem('فقط تمیزکردن واترمارک', cleaned, kCleaned),
-                  _summaryItem('دست‌نخورده می‌ماند', untouched, kMix),
+                  Expanded(child: _summaryItem('تگ رسمی + کاور + متن', official, kCertain)),
+                  Expanded(child: _summaryItem('فقط تمیزکردن واترمارک', cleaned, kCleaned)),
+                  Expanded(child: _summaryItem('دست‌نخورده می‌ماند', untouched, kMix)),
                 ],
               ),
             ],
@@ -1436,13 +1600,13 @@ class _HomePageState extends State<HomePage> {
         if (message != null)
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: Text(message!, style: const TextStyle(color: kGold)),
+            child: Text(message!, style: TextStyle(color: kGold)),
           ),
         Expanded(
           child: ListView.builder(
             padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
             itemCount: visible.length,
-            itemBuilder: (_, i) => _rowTile(visible[i]),
+            itemBuilder: (_, i) => Entrance(index: i, child: _rowTile(visible[i])),
           ),
         ),
       ],
@@ -1454,10 +1618,10 @@ class _HomePageState extends State<HomePage> {
       padding: const EdgeInsets.symmetric(horizontal: 8),
       child: Column(
         children: [
-          Text(faNum(n),
+          AnimatedCount(n,
               style: TextStyle(
                   color: color, fontSize: 18, fontWeight: FontWeight.w800)),
-          Text(label, style: const TextStyle(color: kMuted, fontSize: 11)),
+          Text(label, textAlign: TextAlign.center, style: TextStyle(color: pal.muted, fontSize: 11)),
         ],
       ),
     );
@@ -1471,6 +1635,8 @@ class _HomePageState extends State<HomePage> {
       child = Image.network(
         art.replaceAll('600x600', '100x100'),
         width: size, height: size, fit: BoxFit.cover,
+        loadingBuilder: (_, child, progress) =>
+            progress == null ? child : _letterTile(row, size),
         errorBuilder: (_, __, ___) => _letterTile(row, size),
       );
     } else if (embedded != null) {
@@ -1495,7 +1661,7 @@ class _HomePageState extends State<HomePage> {
       alignment: Alignment.center,
       child: Text(letter,
           style: TextStyle(
-              color: kCream, fontSize: size * 0.45,
+              color: pal.cream, fontSize: size * 0.45,
               fontWeight: FontWeight.w700)),
     );
   }
@@ -1516,7 +1682,7 @@ class _HomePageState extends State<HomePage> {
             width: 7, height: 7,
             decoration: BoxDecoration(color: color, shape: BoxShape.circle),
           ),
-          const SizedBox(width: 6),
+          SizedBox(width: 6),
           Text(statusLabel[status]!,
               style: TextStyle(color: color, fontSize: 12,
                   fontWeight: FontWeight.w500)),
@@ -1535,9 +1701,9 @@ class _HomePageState extends State<HomePage> {
       margin: const EdgeInsets.only(bottom: 10),
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: kCard,
+        color: pal.card,
         borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: const Color(0x26E6CFC4)),
+        border: Border.all(color: pal.border),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -1545,7 +1711,7 @@ class _HomePageState extends State<HomePage> {
           Row(
             children: [
               _coverTile(row, 52),
-              const SizedBox(width: 12),
+              SizedBox(width: 12),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -1553,18 +1719,18 @@ class _HomePageState extends State<HomePage> {
                     Text(row.file,
                         textDirection: TextDirection.ltr,
                         maxLines: 1, overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                            color: kCream, fontWeight: FontWeight.w500)),
+                        style: TextStyle(
+                            color: pal.cream, fontWeight: FontWeight.w500)),
                     if (row.misnamed)
-                      const Text('پسوند فایل اشتباه است',
+                      Text('پسوند فایل اشتباه است',
                           style: TextStyle(color: kUnknown, fontSize: 11)),
-                    const SizedBox(height: 4),
+                    SizedBox(height: 4),
                     Row(
                       children: [
                         _pill(row.status),
                         if (deleteDuplicates &&
                             duplicatePaths.contains(row.path)) ...[
-                          const SizedBox(width: 8),
+                          SizedBox(width: 8),
                           Container(
                             padding: const EdgeInsets.symmetric(
                                 horizontal: 10, vertical: 4),
@@ -1574,7 +1740,7 @@ class _HomePageState extends State<HomePage> {
                               border: Border.all(
                                   color: kUnknown.withOpacity(0.65)),
                             ),
-                            child: const Text('تکراری — حذف می‌شود',
+                            child: Text('تکراری — حذف می‌شود',
                                 style: TextStyle(
                                     color: kUnknown, fontSize: 12)),
                           ),
@@ -1591,24 +1757,24 @@ class _HomePageState extends State<HomePage> {
                 ),
             ],
           ),
-          const SizedBox(height: 10),
+          SizedBox(height: 10),
           Text('تگ فعلی: ${row.oldArtist} — ${row.oldTitle}',
               maxLines: 1, overflow: TextOverflow.ellipsis,
-              style: const TextStyle(color: kMuted, fontSize: 12)),
-          const SizedBox(height: 3),
+              style: TextStyle(color: pal.muted, fontSize: 12)),
+          SizedBox(height: 3),
           Text('پیشنهاد: $proposalText',
               maxLines: 1, overflow: TextOverflow.ellipsis,
-              style: const TextStyle(color: kCream, fontSize: 13)),
+              style: TextStyle(color: pal.cream, fontSize: 13)),
           if (row.status == 'uncertain' && row.candidates.length > 1)
             Padding(
               padding: const EdgeInsets.only(top: 8),
               child: DropdownButton<Candidate>(
                 value: row.proposal,
                 isExpanded: true,
-                dropdownColor: kCard,
+                dropdownColor: pal.card,
                 underline: const SizedBox.shrink(),
-                style: const TextStyle(
-                    fontFamily: 'Vazirmatn', color: kCream, fontSize: 13),
+                style: TextStyle(
+                    fontFamily: 'Vazirmatn', color: pal.cream, fontSize: 13),
                 items: row.candidates
                     .map((c) => DropdownMenuItem(
                           value: c,
@@ -1669,44 +1835,44 @@ class _HomePageState extends State<HomePage> {
         Row(
           children: [
             Text('${faNum(percent)}٪',
-                style: const TextStyle(
+                style: TextStyle(
                     fontSize: 52, fontWeight: FontWeight.w800, color: kGold)),
-            const SizedBox(width: 16),
+            SizedBox(width: 16),
             Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text('در حال اعمال تغییرات',
+                Text('در حال اعمال تغییرات',
                     style: TextStyle(
                         fontSize: 19, fontWeight: FontWeight.w700,
-                        color: kCream)),
+                        color: pal.cream)),
                 Text(
                     '${faNum(applyDone)} از ${faNum(total)} آهنگ انجام شد — ${faNum(remaining)} آهنگ مانده',
-                    style: const TextStyle(color: kMuted)),
+                    style: TextStyle(color: pal.muted)),
               ],
             ),
           ],
         ),
-        const SizedBox(height: 16),
+        SizedBox(height: 16),
         LinearProgressIndicator(
           value: total == 0 ? 0 : applyDone / total,
           minHeight: 9,
           borderRadius: BorderRadius.circular(9),
-          backgroundColor: kCard,
-          valueColor: const AlwaysStoppedAnimation(kGold),
+          backgroundColor: pal.card,
+          valueColor: AlwaysStoppedAnimation(kGold),
         ),
         if (current != null) ...[
-          const SizedBox(height: 20),
+          SizedBox(height: 20),
           Container(
             padding: const EdgeInsets.all(14),
             decoration: BoxDecoration(
-              color: kBurgundyDeep,
+              color: pal.deep,
               borderRadius: BorderRadius.circular(18),
               border: Border.all(color: kGold.withOpacity(0.5)),
             ),
             child: Row(
               children: [
                 _coverTile(current!, 64),
-                const SizedBox(width: 14),
+                SizedBox(width: 14),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -1714,16 +1880,16 @@ class _HomePageState extends State<HomePage> {
                       Text(
                           '${current!.proposal?.artist} — ${current!.proposal?.title}',
                           maxLines: 1, overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                              color: kCream, fontSize: 16,
+                          style: TextStyle(
+                              color: pal.cream, fontSize: 16,
                               fontWeight: FontWeight.w700)),
                       Text(current!.file,
                           textDirection: TextDirection.ltr,
                           maxLines: 1, overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(color: kMuted, fontSize: 12)),
-                      const SizedBox(height: 6),
+                          style: TextStyle(color: pal.muted, fontSize: 12)),
+                      SizedBox(height: 6),
                       Text('الان: $currentStage…',
-                          style: const TextStyle(color: kGold)),
+                          style: TextStyle(color: kGold)),
                     ],
                   ),
                 ),
@@ -1732,9 +1898,9 @@ class _HomePageState extends State<HomePage> {
             ),
           ),
         ],
-        const SizedBox(height: 18),
+        SizedBox(height: 18),
         for (final row in queue) _queueTile(row),
-        const SizedBox(height: 16),
+        SizedBox(height: 16),
         Align(
           alignment: AlignmentDirectional.centerStart,
           child: _ghostButton('لغو ادامه‌ی تغییرات',
@@ -1751,12 +1917,12 @@ class _HomePageState extends State<HomePage> {
       margin: const EdgeInsets.only(bottom: 8),
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
       decoration: BoxDecoration(
-        color: isCurrent ? kBurgundyDeep : kCard,
+        color: isCurrent ? pal.deep : pal.card,
         borderRadius: BorderRadius.circular(14),
         border: Border.all(
             color: isCurrent
                 ? kGold.withOpacity(0.6)
-                : const Color(0x26E6CFC4)),
+                : pal.border),
       ),
       child: Row(
         children: [
@@ -1769,15 +1935,15 @@ class _HomePageState extends State<HomePage> {
             color: done ? kCertain : (isCurrent ? kGold : kMix),
             size: 20,
           ),
-          const SizedBox(width: 10),
+          SizedBox(width: 10),
           _coverTile(row, 36),
-          const SizedBox(width: 10),
+          SizedBox(width: 10),
           Expanded(
             child: Text(
                 '${row.proposal?.artist} — ${row.proposal?.title}',
                 maxLines: 1, overflow: TextOverflow.ellipsis,
                 style: TextStyle(
-                    color: done || isCurrent ? kCream : kMuted)),
+                    color: done || isCurrent ? pal.cream : pal.muted)),
           ),
           Text(
             done
@@ -1786,7 +1952,7 @@ class _HomePageState extends State<HomePage> {
                     ? 'در حال انجام…'
                     : 'در صف',
             style: TextStyle(
-                color: done ? kCertain : kMuted, fontSize: 12),
+                color: done ? kCertain : pal.muted, fontSize: 12),
           ),
         ],
       ),
@@ -1802,25 +1968,25 @@ class _HomePageState extends State<HomePage> {
         children: [
           Icon(hasErrors ? Icons.warning_amber : Icons.check_circle,
               size: 84, color: hasErrors ? kUncertain : kCertain),
-          const SizedBox(height: 18),
+          SizedBox(height: 18),
           Text(hasErrors ? 'تغییرات با چند خطا تمام شد' : 'تغییرات تمام شد',
-              style: const TextStyle(
-                  fontSize: 22, fontWeight: FontWeight.w800, color: kCream)),
-          const SizedBox(height: 12),
+              style: TextStyle(
+                  fontSize: 22, fontWeight: FontWeight.w800, color: pal.cream)),
+          SizedBox(height: 12),
           Text(
               '${faNum(appliedCount)} آهنگ درست شد · ${faNum(coverCount)} کاور · ${faNum(lyricsCount)} متن آهنگ${deletedCount > 0 ? ' · ${faNum(deletedCount)} تکراری حذف شد' : ''}'
               '${hasErrors ? ' · ${faNum(applyErrors.length)} ناموفق' : ''}',
-              style: const TextStyle(color: kMuted)),
+              style: TextStyle(color: pal.muted)),
           if (hasErrors) ...[
-            const SizedBox(height: 12),
+            SizedBox(height: 12),
             for (final e in applyErrors)
-              Text(e, style: const TextStyle(color: kUnknown, fontSize: 12)),
+              Text(e, style: TextStyle(color: kUnknown, fontSize: 12)),
           ],
           if (message != null) ...[
-            const SizedBox(height: 12),
-            Text(message!, style: const TextStyle(color: kGold)),
+            SizedBox(height: 12),
+            Text(message!, style: TextStyle(color: kGold)),
           ],
-          const SizedBox(height: 30),
+          SizedBox(height: 30),
           Wrap(
             spacing: 10, runSpacing: 10,
             alignment: WrapAlignment.center,
@@ -1833,11 +1999,40 @@ class _HomePageState extends State<HomePage> {
             ],
           ),
         ],
-      ),
+        ),
     );
   }
 }
 
+
+/// برق ملایم اسکلتون‌ها.
+class _Shimmer extends StatefulWidget {
+  final int delay;
+  final Widget child;
+  const _Shimmer({required this.delay, required this.child});
+  @override
+  State<_Shimmer> createState() => _ShimmerState();
+}
+
+class _ShimmerState extends State<_Shimmer>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _c = AnimationController(
+      vsync: this, duration: const Duration(milliseconds: 1100))
+    ..repeat(reverse: true);
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+  @override
+  Widget build(BuildContext context) {
+    return FadeTransition(
+      opacity: Tween(begin: 0.35, end: 0.9).animate(
+          CurvedAnimation(parent: _c, curve: Curves.easeInOut)),
+      child: widget.child,
+    );
+  }
+}
 
 class FolderBrowser extends StatefulWidget {
   final String start;
@@ -1887,25 +2082,26 @@ class _FolderBrowserState extends State<FolderBrowser> {
     final audios = _audioFiles();
     final count = audios.length;
     return Scaffold(
-      backgroundColor: kBg,
+      backgroundColor: pal.bg,
       appBar: AppBar(
-        backgroundColor: kCard,
-        foregroundColor: kCream,
-        title: const Text('انتخاب پوشه',
+        backgroundColor: pal.card,
+        foregroundColor: pal.cream,
+        title: Text('انتخاب پوشه',
             style: TextStyle(fontFamily: 'Vazirmatn')),
       ),
-      body: Column(
+      body: SafeArea(
+        child: Column(
         children: [
           Padding(
             padding: const EdgeInsets.all(16),
             child: Text(current,
                 textDirection: TextDirection.ltr,
-                style: const TextStyle(color: kMuted, fontSize: 13)),
+                style: TextStyle(color: pal.muted, fontSize: 13)),
           ),
           if (current != widget.start)
             ListTile(
-              leading: const Icon(Icons.arrow_upward, color: kGold),
-              title: const Text('..', style: TextStyle(color: kCream)),
+              leading: Icon(Icons.arrow_upward, color: kGold),
+              title: Text('..', style: TextStyle(color: pal.cream)),
               onTap: () =>
                   setState(() => current = Directory(current).parent.path),
             ),
@@ -1918,10 +2114,10 @@ class _FolderBrowserState extends State<FolderBrowser> {
                   final name =
                       d.uri.pathSegments.where((e) => e.isNotEmpty).last;
                   return ListTile(
-                    leading: const Icon(Icons.folder, color: kGold),
+                    leading: Icon(Icons.folder, color: kGold),
                     title: Text(name,
                         textDirection: TextDirection.ltr,
-                        style: const TextStyle(color: kCream)),
+                        style: TextStyle(color: pal.cream)),
                     onTap: () => setState(() => current = d.path),
                   );
                 }
@@ -1929,12 +2125,12 @@ class _FolderBrowserState extends State<FolderBrowser> {
                 return ListTile(
                   dense: true,
                   leading:
-                      const Icon(Icons.music_note, color: kMuted, size: 20),
+                      Icon(Icons.music_note, color: pal.muted, size: 20),
                   title: Text(f.uri.pathSegments.last,
                       textDirection: TextDirection.ltr,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(color: kMuted, fontSize: 13)),
+                      style: TextStyle(color: pal.muted, fontSize: 13)),
                 );
               },
             ),
@@ -1944,7 +2140,7 @@ class _FolderBrowserState extends State<FolderBrowser> {
             child: Row(
               children: [
                 Text('${faNum(count)} آهنگ در این پوشه',
-                    style: const TextStyle(color: kMuted)),
+                    style: TextStyle(color: pal.muted)),
                 const Spacer(),
                 FilledButton(
                   style: FilledButton.styleFrom(
@@ -1953,7 +2149,7 @@ class _FolderBrowserState extends State<FolderBrowser> {
                       padding: const EdgeInsets.symmetric(
                           horizontal: 24, vertical: 14)),
                   onPressed: () => Navigator.pop(context, current),
-                  child: const Text('همین پوشه',
+                  child: Text('همین پوشه',
                       style: TextStyle(
                           fontFamily: 'Vazirmatn',
                           fontWeight: FontWeight.w700)),
@@ -1962,6 +2158,7 @@ class _FolderBrowserState extends State<FolderBrowser> {
             ),
           ),
         ],
+        ),
       ),
     );
   }
