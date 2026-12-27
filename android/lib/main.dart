@@ -32,6 +32,10 @@ class Pal {
 }
 
 Pal pal = Pal.dark;
+
+// ایمیل پشتیبانی؛ برای عوض‌کردنش فقط همین خط را تغییر بده.
+const SUPPORT_EMAIL = 'tagnava@muse.ai'; // ایمیل میوس پشتیبانی؛ وقتی آماده شد اینجا بگذار
+const kRepoUrl = 'https://github.com/iGhermezi/tagnava';
 const kBg = Color(0xFF1D1216);
 const kBurgundy = Color(0xFF7A1F2B);
 const kGold = Color(0xFFE8B34B);
@@ -207,13 +211,118 @@ class AnimatedCount extends StatelessWidget {
   }
 }
 
+
+bool isRootFolder(String path) =>
+    path == '/storage/emulated/0' || path == '/storage/emulated/0/';
+
+/// محافظ چندپوشه‌ای: فایل فقط وقتی دست می‌خورد که مستقیم داخل یکی از
+/// پوشه‌های انتخاب‌شده باشد.
+bool isInSelectedFolders(String path, List<String> folders) =>
+    folders.contains(File(path).parent.path);
+
+class TasteSong {
+  final String artist, title, genre, year;
+  const TasteSong({this.artist = '', this.title = '', this.genre = '',
+      this.year = ''});
+}
+
+class TasteStats {
+  final int total;
+  final List<MapEntry<String, int>> artists, genres, decades, languages;
+  const TasteStats(this.total, this.artists, this.genres, this.decades,
+      this.languages);
+  String get summary {
+    if (total == 0) return '';
+    final a = artists.isEmpty ? '' : artists.first.key;
+    final g = genres.isEmpty ? '' : genres.first.key;
+    final d = decades.isEmpty ? '' : decades.first.key;
+    final parts = [
+      if (a.isNotEmpty) 'بیشتر $a گوش می‌دهی',
+      if (g.isNotEmpty) 'سبک اصلی‌ات $g است',
+      if (d.isNotEmpty) 'و دلت با آهنگ‌های دهه‌ی $d است',
+    ];
+    return parts.isEmpty ? '' : '${parts.join('، ')}.';
+  }
+}
+
+String _scriptOf(String text) {
+  for (final r in text.runes) {
+    if (r >= 0x0600 && r <= 0x06FF) return 'فارسی/عربی';
+    if (r >= 0x0400 && r <= 0x04FF) return 'روسی';
+    if (r >= 0x4E00 && r <= 0x9FFF) return 'چینی';
+    if (r >= 0x3040 && r <= 0x30FF) return 'ژاپنی';
+    if (r >= 0xAC00 && r <= 0xD7AF) return 'کره‌ای';
+    if ((r >= 0x41 && r <= 0x5A) || (r >= 0x61 && r <= 0x7A)) {
+      return 'انگلیسی/لاتین';
+    }
+  }
+  return '';
+}
+
+TasteStats computeTaste(List<TasteSong> songs) {
+  Map<String, int> count(Iterable<String> values) {
+    final m = <String, int>{};
+    for (final v in values) {
+      final t = v.trim();
+      if (t.isNotEmpty) m[t] = (m[t] ?? 0) + 1;
+    }
+    return m;
+  }
+  List<MapEntry<String, int>> top(Map<String, int> m, [int n = 8]) =>
+      (m.entries.toList()..sort((a, b) => b.value.compareTo(a.value)))
+          .take(n).toList();
+  String decade(String year) {
+    final y = int.tryParse(RegExp(r'(19|20)\d\d').firstMatch(year)?.group(0) ?? '');
+    return y == null ? '' : '${(y ~/ 10) * 10}';
+  }
+  return TasteStats(
+    songs.length,
+    top(count(songs.map((e) => e.artist))),
+    top(count(songs.expand((e) => e.genre.split(RegExp(r'[,;/]'))))),
+    top(count(songs.map((e) => decade(e.year)))),
+    top(count(songs.map((e) => _scriptOf('${e.artist} ${e.title}')))),
+  );
+}
+
+
+/// توضیح دسترسی قبل از رفتن به صفحه‌ی سیستم.
+class PermissionIntroDialog extends StatelessWidget {
+  const PermissionIntroDialog({super.key});
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      backgroundColor: pal.card,
+      icon: Icon(Icons.folder_open, color: kGold, size: 40),
+      title: Text('دسترسی به فایل‌ها',
+          style: TextStyle(fontFamily: 'Vazirmatn', color: pal.cream,
+              fontWeight: FontWeight.w800)),
+      content: Text(
+          'برای خواندن و درست‌کردن تگ آهنگ‌ها به دسترسی فایل‌ها نیاز داریم. فقط پوشه‌هایی که خودت انتخاب می‌کنی دست می‌خورند.\n\nبرای اسکن دقیق، همه‌ی پوشه‌های آهنگت را انتخاب کن تا تکراری‌ها و ناقص‌ها درست پیدا شوند.',
+          style: TextStyle(fontFamily: 'Vazirmatn', color: pal.muted,
+              height: 1.7)),
+      actions: [
+        TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: Text('بعداً')),
+        FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: kGold),
+            onPressed: () => Navigator.pop(context, true),
+            child: Text('ادامه',
+                style: TextStyle(color: Color(0xFF2A1A05),
+                    fontWeight: FontWeight.w700))),
+      ],
+    );
+  }
+}
+
 enum Phase { empty, scanning, results, applying, done }
 
 class HomePage extends StatefulWidget {
   final bool light;
   final ValueChanged<bool> onLightChanged;
+  final List<String> initialFolders;
   const HomePage({super.key, this.light = false,
-      this.onLightChanged = _noop});
+      this.onLightChanged = _noop, this.initialFolders = const []});
   static void _noop(bool _) {}
   @override
   State<HomePage> createState() => _HomePageState();
@@ -221,12 +330,13 @@ class HomePage extends StatefulWidget {
 
 class _HomePageState extends State<HomePage> {
   Phase phase = Phase.empty;
-  String? folder;
+  late List<String> folders = [...widget.initialFolders];
+  String? get folder => folders.isEmpty ? null : folders.first;
   List<SongRow> rows = [];
   final Map<String, List<int>> embeddedCovers = {};
   String scanStatus = '';
   double scanProgress = 0;
-  double _gearTurns = 0;
+  double _menuTurns = 0;
   final _scaffoldKey = GlobalKey<ScaffoldState>();
   String appVersion = '—';
 
@@ -401,6 +511,7 @@ class _HomePageState extends State<HomePage> {
       await _checkpointFile.writeAsString(jsonEncode({
         'type': type,
         'folder': folder,
+        'folders': folders,
         'rows': rows.map(rowToJson).toList(),
         'queuePaths': queue.map((r) => r.path).toList(),
         'finishedPaths': finishedPaths.toList(),
@@ -464,13 +575,16 @@ class _HomePageState extends State<HomePage> {
       await _clearCheckpoint();
       return;
     }
-    folder = cp['folder'] as String?;
+    folders = ((cp['folders'] ?? []) as List).cast<String>();
+    if (folders.isEmpty && cp['folder'] != null) {
+      folders = [cp['folder'] as String];
+    }
     rows = ((cp['rows'] ?? []) as List)
         .map((e) => rowFromJson(e as Map<String, dynamic>))
         .toList();
     // محافظ: اگر آهنگ‌های چک‌پوینت مال پوشه‌ی دیگری‌اند، ادامه نده
-    if (folder == null ||
-        rows.any((r) => File(r.path).parent.path != folder)) {
+    if (folders.isEmpty || folders.any(isRootFolder) ||
+        rows.any((r) => !isInSelectedFolders(r.path, folders))) {
       await _clearCheckpoint();
       if (mounted) {
         setState(() => message =
@@ -519,7 +633,7 @@ class _HomePageState extends State<HomePage> {
   }
 
   void _seedDemo() {
-    folder = '/storage/emulated/0/Music';
+    folders = ['/storage/emulated/0/Music', '/storage/emulated/0/Telegram'];
     Candidate c(String a, String t, String al, String art) => Candidate(
         artist: a, title: t, album: al, artworkUrl: art, via: 'iTunes', duration: 300);
     rows = [
@@ -599,11 +713,121 @@ class _HomePageState extends State<HomePage> {
     } catch (_) {}
   }
 
-  Future<void> _openGitHub() async {
+  Future<void> _openUrl(String url) async {
     try {
-      await _channel.invokeMethod(
-          'openUrl', {'url': 'https://github.com/iGhermezi/tagnava'});
+      await _channel.invokeMethod('openUrl', {'url': url});
     } catch (_) {}
+  }
+
+  Future<void> _openGitHub() => _openUrl(kRepoUrl);
+
+  Future<void> _openSupport() => SUPPORT_EMAIL.isEmpty
+      ? _openUrl('$kRepoUrl/issues')
+      : _openUrl(
+          'mailto:$SUPPORT_EMAIL?subject=${Uri.encodeComponent('پشتیبانی TagNava')}');
+
+  Future<void> _openPrivacy() =>
+      _openUrl('$kRepoUrl/blob/main/PRIVACY.md');
+
+  Future<void> _shareApp() async {
+    try {
+      await _channel.invokeMethod('shareText', {
+        'text': 'TagNava — تگ، کاور و متن آهنگ‌ها را مرتب کن\n$kRepoUrl/releases',
+      });
+    } catch (_) {}
+  }
+
+  List<int> _verParts(String v) => v
+      .replaceFirst(RegExp(r'^v'), '')
+      .split('.')
+      .map((e) => int.tryParse(e.replaceAll(RegExp(r'[^0-9]'), '')) ?? 0)
+      .toList();
+
+  bool _isNewer(String latest, String current) {
+    final a = _verParts(latest), b = _verParts(current);
+    for (var i = 0; i < 3; i++) {
+      final x = i < a.length ? a[i] : 0;
+      final y = i < b.length ? b[i] : 0;
+      if (x != y) return x > y;
+    }
+    return false;
+  }
+
+  Future<void> _checkUpdate() async {
+    String title, body;
+    String? releaseUrl;
+    try {
+      final client = HttpClient()
+        ..connectionTimeout = const Duration(seconds: 10);
+      final req = await client.getUrl(Uri.parse(
+          'https://api.github.com/repos/iGhermezi/tagnava/releases/latest'));
+      req.headers.set('User-Agent', 'TagNava/$appVersion');
+      final res = await req.close();
+      final text = await res.transform(utf8.decoder).join();
+      client.close();
+      if (res.statusCode != 200) throw const HttpException('bad status');
+      final j = jsonDecode(text) as Map<String, dynamic>;
+      final tag = (j['tag_name'] ?? '').toString();
+      releaseUrl = (j['html_url'] ?? '$kRepoUrl/releases').toString();
+      if (tag.isNotEmpty && _isNewer(tag, appVersion)) {
+        title = 'نسخه‌ی جدید هست';
+        body = 'نسخه‌ی ${_faDigits(tag.replaceFirst(RegExp(r"^v"), ""))} منتشر شده.';
+      } else {
+        title = 'به‌روز هستی';
+        body = 'همین نسخه‌ی ${_faDigits(appVersion)} آخرین نسخه است.';
+        releaseUrl = null;
+      }
+    } catch (_) {
+      title = 'بررسی نشد';
+      body = 'اتصال اینترنت را چک کن و دوباره تلاش کن.';
+      releaseUrl = null;
+    }
+    if (!mounted) return;
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => Directionality(
+        textDirection: TextDirection.rtl,
+        child: AlertDialog(
+          backgroundColor: pal.card,
+          title: Text(title, style: TextStyle(color: pal.cream)),
+          content: Text(body, style: TextStyle(color: pal.muted)),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('بستن'),
+            ),
+            if (releaseUrl != null)
+              FilledButton(
+                style: FilledButton.styleFrom(backgroundColor: kGold),
+                onPressed: () {
+                  Navigator.pop(ctx);
+                  _openUrl(releaseUrl!);
+                },
+                child: const Text('دانلود'),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _openSettingsPage() {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => Directionality(
+          textDirection: TextDirection.rtl,
+          child: SettingsPage(
+            light: widget.light,
+            onLightChanged: widget.onLightChanged,
+            folders: folders,
+            appVersion: appVersion,
+            onRestore: folders.isEmpty ? null : restore,
+            onGitHub: _openGitHub,
+          ),
+        ),
+      ),
+    );
   }
 
   Future<void> _serviceStop({String? doneTitle, String? doneText}) async {
@@ -614,20 +838,33 @@ class _HomePageState extends State<HomePage> {
   }
 
   Future<bool> _ensureStorage() async {
+    bool ok;
     try {
-      var ok = await _channel.invokeMethod<bool>('hasAllFiles') ?? false;
-      if (!ok) {
-        await _channel.invokeMethod('requestAllFiles');
-        ok = await _channel.invokeMethod<bool>('hasAllFiles') ?? false;
-      }
-      return ok;
+      ok = await _channel.invokeMethod<bool>('hasAllFiles') ?? false;
     } catch (_) {
       return true; // دسکتاپ/تست
+    }
+    if (ok) return true;
+    if (!mounted) return false;
+    // اول توضیح داخل برنامه؛ مستقیم صفحه‌ی سیستم باز نمی‌شود.
+    final go = await showDialog<bool>(
+      context: context,
+      builder: (_) => const Directionality(
+        textDirection: TextDirection.rtl,
+        child: PermissionIntroDialog(),
+      ),
+    );
+    if (go != true) return false;
+    try {
+      await _channel.invokeMethod('requestAllFiles');
+      return await _channel.invokeMethod<bool>('hasAllFiles') ?? false;
+    } catch (_) {
+      return false;
     }
   }
 
   Future<void> pickFolder() async {
-    await _ensureStorage();
+    if (!await _ensureStorage()) return;
     if (!mounted) return;
     final dir = await Navigator.push<String>(
       context,
@@ -640,19 +877,24 @@ class _HomePageState extends State<HomePage> {
     );
     if (dir == null) return;
     setState(() {
-      folder = dir;
-      message = null;
+      if (isRootFolder(dir)) {
+        message =
+            'پوشه‌ی اصلی گوشی را نمی‌شود اسکن کرد؛ پوشه‌ی آهنگ‌ها را انتخاب کن';
+      } else if (!folders.contains(dir)) {
+        folders = [...folders, dir];
+        message = null;
+      }
     });
   }
 
   Future<void> scan({bool resume = false}) async {
-    if (folder == null) return;
-    if (folder == '/storage/emulated/0' || folder == '/storage/emulated/0/') {
+    if (folders.isEmpty) return;
+    if (folders.any(isRootFolder)) {
       setState(() =>
           message = 'پوشه‌ی اصلی گوشی را نمی‌شود اسکن کرد؛ پوشه‌ی آهنگ‌ها را انتخاب کن');
       return;
     }
-    final doneNames = resume ? rows.map((r) => r.file).toSet() : <String>{};
+    final donePaths = resume ? rows.map((r) => r.path).toSet() : <String>{};
     setState(() {
       phase = Phase.scanning;
       if (!resume) {
@@ -668,14 +910,14 @@ class _HomePageState extends State<HomePage> {
     });
     await _serviceStart('در حال اسکن و شناسایی');
     try {
-      final dir = Directory(folder!);
-      final files = dir
-          .listSync()
-          .whereType<File>()
-          .where((f) => ['.mp3', '.m4a', '.flac']
-              .contains(f.path.toLowerCase().substring(f.path.lastIndexOf('.'))))
-          .toList()
-        ..sort((a, b) => a.path.toLowerCase().compareTo(b.path.toLowerCase()));
+      final files = <File>[
+        for (final dirPath in folders)
+          ...Directory(dirPath)
+              .listSync()
+              .whereType<File>()
+              .where((f) => ['.mp3', '.m4a', '.flac'].contains(
+                  f.path.toLowerCase().substring(f.path.lastIndexOf('.')))),
+      ]..sort((a, b) => a.path.toLowerCase().compareTo(b.path.toLowerCase()));
       final searcher = Searcher(
           cacheFile: '${Directory.systemTemp.path}/tunetag_cache.json');
       final out = resume ? List<SongRow>.of(rows) : <SongRow>[];
@@ -713,7 +955,7 @@ class _HomePageState extends State<HomePage> {
           track: tag.track, hasCover: tag.hasCover,
           hasLyrics: tag.hasLyrics, misnamed: format != ext, error: error,
         );
-        if (doneNames.contains(name)) continue;
+        if (donePaths.contains(f.path)) continue;
         if (!await _networkGate('scan')) {
           await _serviceStop();
           rows = List.of(out);
@@ -759,14 +1001,15 @@ class _HomePageState extends State<HomePage> {
   }
 
   // ---------------------------------------------------------------- apply
-  File get _backupFile =>
-      File('$folder/_musicfixer_backup/tags_backup.json');
+  // بکاپ هر پوشه داخل خودش: _musicfixer_backup همان پوشه.
+  File _backupFileFor(String dir) =>
+      File('$dir/_musicfixer_backup/tags_backup.json');
 
-  Future<Map<String, dynamic>> _readBackup() async {
+  Future<Map<String, dynamic>> _readBackup(String dir) async {
     try {
-      if (await _backupFile.exists()) {
-        return jsonDecode(await _backupFile.readAsString())
-            as Map<String, dynamic>;
+      final f = _backupFileFor(dir);
+      if (await f.exists()) {
+        return jsonDecode(await f.readAsString()) as Map<String, dynamic>;
       }
     } catch (_) {}
     return {};
@@ -774,7 +1017,7 @@ class _HomePageState extends State<HomePage> {
 
   Future<void> startApply() async {
     // محافظ: فقط آهنگ‌های داخل پوشه‌ی انتخاب‌شده دست می‌خورند
-    if (rows.any((r) => File(r.path).parent.path != folder)) {
+    if (rows.any((r) => !isInSelectedFolders(r.path, folders))) {
       setState(() => message =
           'بعضی آهنگ‌ها مال این پوشه نیستند؛ از اول اسکن کن');
       return;
@@ -800,7 +1043,9 @@ class _HomePageState extends State<HomePage> {
       currentStage = '';
       message = null;
     });
-    final backup = await _readBackup();
+    final backups = <String, Map<String, dynamic>>{
+      for (final d in folders) d: await _readBackup(d)
+    };
     for (final row in queue) {
       if (finishedPaths.contains(row.path)) continue;
       if (cancelRequested) {
@@ -815,6 +1060,9 @@ class _HomePageState extends State<HomePage> {
       }
       setState(() => current = row);
       final meta = row.proposal!;
+      final rowDir = File(row.path).parent.path;
+      final backup = backups.putIfAbsent(rowDir, () => {});
+      final backupFile = _backupFileFor(rowDir);
       try {
         final file = File(row.path);
         if (!await file.exists()) throw Exception('فایل پیدا نشد');
@@ -828,10 +1076,10 @@ class _HomePageState extends State<HomePage> {
                 tag.coverBytes != null ? base64Encode(tag.coverBytes!) : null,
             'lyrics': tag.lyrics,
           };
-          await _backupFile.parent.create(recursive: true);
-          final nomedia = File('${_backupFile.parent.path}/.nomedia');
+          await backupFile.parent.create(recursive: true);
+          final nomedia = File('${backupFile.parent.path}/.nomedia');
           if (!await nomedia.exists()) await nomedia.create();
-          await _backupFile.writeAsString(jsonEncode(backup));
+          await backupFile.writeAsString(jsonEncode(backup));
         }
         final cleaned = meta.via == 'تگ فعلی تمیز‌شده';
         List<int>? cover;
@@ -880,7 +1128,7 @@ class _HomePageState extends State<HomePage> {
           }
           if (backup.containsKey(row.file)) {
             backup[candidate] = backup.remove(row.file);
-            await _backupFile.writeAsString(jsonEncode(backup));
+            await backupFile.writeAsString(jsonEncode(backup));
           }
           row.path = '${File(row.path).parent.path}/$candidate';
           row.file = candidate;
@@ -908,7 +1156,7 @@ class _HomePageState extends State<HomePage> {
     }
     if (!cancelled && deleteDuplicates && duplicatePaths.isNotEmpty) {
       _detectDuplicates();
-      for (final path in duplicatePaths.where((p) => File(p).parent.path == folder)) {
+      for (final path in duplicatePaths.where((p) => isInSelectedFolders(p, folders))) {
         final file = File(path);
         try {
           if (!await file.exists()) continue;
@@ -916,7 +1164,7 @@ class _HomePageState extends State<HomePage> {
             currentStage = 'حذف تکراری‌ها';
           });
           _serviceUpdate('در حال اعمال تغییرات', 'حذف تکراری‌ها', 100);
-          final dupDir = Directory('$folder/_musicfixer_backup/duplicates');
+          final dupDir = Directory('${File(path).parent.path}/_musicfixer_backup/duplicates');
           await dupDir.create(recursive: true);
           var name = path.split('/').last;
           var dest = File('${dupDir.path}/$name');
@@ -959,11 +1207,12 @@ class _HomePageState extends State<HomePage> {
 
   Future<void> restore() async {
     await _clearCheckpoint();
-    final backup = await _readBackup();
     var restored = 0;
     final errors = <String>[];
+    for (final dir in folders) {
+    final backup = await _readBackup(dir);
     for (final entry in backup.entries) {
-      final path = '$folder/${entry.key}';
+      final path = '$dir/${entry.key}';
       if (!await File(path).exists()) {
         errors.add('${entry.key}: فایل پیدا نشد');
         continue;
@@ -995,22 +1244,22 @@ class _HomePageState extends State<HomePage> {
       }
     }
     try {
-      final dupDir = Directory('$folder/_musicfixer_backup/duplicates');
+      final dupDir = Directory('$dir/_musicfixer_backup/duplicates');
       if (await dupDir.exists()) {
         await for (final f in dupDir.list()) {
           if (f is File) {
             final name = f.uri.pathSegments.last;
-            final dest = File('$folder/$name');
+            final dest = File('$dir/$name');
             if (!await dest.exists()) await f.copy(dest.path);
           }
         }
       }
     } catch (_) {}
-    await _scanMedia(Directory(folder!)
-        .listSync()
-        .whereType<File>()
-        .map((f) => f.path)
-        .toList());
+    }
+    await _scanMedia([
+      for (final dir in folders)
+        ...Directory(dir).listSync().whereType<File>().map((f) => f.path),
+    ]);
     if (!mounted) return;
     setState(() {
       appliedPaths.clear();
@@ -1022,19 +1271,23 @@ class _HomePageState extends State<HomePage> {
   }
 
   Future<void> renameSelected() async {
-    if (rows.any((r) => File(r.path).parent.path != folder)) {
+    if (rows.any((r) => !isInSelectedFolders(r.path, folders))) {
       setState(() => message =
           'بعضی آهنگ‌ها مال این پوشه نیستند؛ از اول اسکن کن');
       return;
     }
     final selected = rows.where((r) => r.proposal != null).toList();
-    final taken = Directory(folder!)
-        .listSync()
-        .whereType<File>()
-        .map((f) => f.uri.pathSegments.last.toLowerCase())
-        .toSet();
+    final takenByDir = <String, Set<String>>{
+      for (final d in folders)
+        d: Directory(d)
+            .listSync()
+            .whereType<File>()
+            .map((f) => f.uri.pathSegments.last.toLowerCase())
+            .toSet(),
+    };
     final plan = <(SongRow, String)>[];
     for (final row in selected) {
+      final taken = takenByDir[File(row.path).parent.path]!;
       var newName = planRename(row);
       if (newName == null || newName == row.file) continue;
       final dot = newName.lastIndexOf('.');
@@ -1053,8 +1306,9 @@ class _HomePageState extends State<HomePage> {
     final staged = <(File, String, SongRow)>[];
     for (final (row, to) in plan) {
       try {
+        final dir = File(row.path).parent.path;
         final tmp = await File(row.path)
-            .rename('$folder/.renaming_${row.path.hashCode.abs()}');
+            .rename('$dir/.renaming_${row.path.hashCode.abs()}');
         staged.add((tmp, to, row));
       } catch (e) {
         errors.add('${row.file}: $e');
@@ -1062,8 +1316,9 @@ class _HomePageState extends State<HomePage> {
     }
     for (final (tmp, to, row) in staged) {
       try {
-        await tmp.rename('$folder/$to');
-        row.path = '$folder/$to';
+        final dir = File(row.path).parent.path;
+        await tmp.rename('$dir/$to');
+        row.path = '$dir/$to';
         row.file = to;
         renamed++;
       } catch (e) {
@@ -1102,15 +1357,17 @@ class _HomePageState extends State<HomePage> {
     );
     if (deleteBackup == null) return;
     await _clearCheckpoint();
-    if (deleteBackup && folder != null) {
+    if (deleteBackup) {
+      for (final dir in folders) {
       try {
-        final d = Directory('$folder/_musicfixer_backup');
+        final d = Directory('$dir/_musicfixer_backup');
         // فقط پوشه‌ی بکاپ خود برنامه، با فایل بکاپ داخلش
         if (d.path.endsWith('/_musicfixer_backup') &&
             await File('${d.path}/tags_backup.json').exists()) {
           await d.delete(recursive: true);
         }
       } catch (_) {}
+      }
     }
     if (!mounted) return;
     setState(() {
@@ -1181,14 +1438,14 @@ class _HomePageState extends State<HomePage> {
           ),
           const Spacer(),
           IconButton(
-            onPressed: _openSettings,
+            onPressed: _openDrawer,
             icon: AnimatedRotation(
-              turns: _gearTurns,
+              turns: _menuTurns,
               duration: MediaQuery.of(context).disableAnimations
                   ? Duration.zero
-                  : const Duration(milliseconds: 600),
+                  : const Duration(milliseconds: 350),
               curve: Curves.easeOutCubic,
-              child: Icon(Icons.settings, color: pal.muted),
+              child: Icon(Icons.menu, color: pal.cream, size: 28),
             ),
           ),
         ],
@@ -1196,72 +1453,104 @@ class _HomePageState extends State<HomePage> {
     );
   }
 
-  void _openSettings() {
-    setState(() => _gearTurns += 1);
+  void _openTaste() {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => Directionality(
+          textDirection: TextDirection.rtl,
+          child: TastePage(folders: folders, ensureStorage: _ensureStorage),
+        ),
+      ),
+    );
+  }
+
+  void _openDrawer() {
+    setState(() => _menuTurns += 0.5);
     _scaffoldKey.currentState?.openEndDrawer();
+  }
+
+  Widget _drawerRow(IconData icon, String label, VoidCallback? onTap) {
+    return ListTile(
+      leading: Icon(icon, color: pal.cream, size: 26),
+      title: Text(label,
+          style: TextStyle(color: pal.cream, fontSize: 17)),
+      contentPadding: const EdgeInsets.symmetric(horizontal: 24, vertical: 2),
+      onTap: onTap,
+    );
   }
 
   Widget _settingsDrawer() {
     return Drawer(
-      backgroundColor: pal.card,
+      backgroundColor: pal.bg,
       child: SafeArea(
         child: ListView(
+          padding: EdgeInsets.zero,
           children: [
-            Padding(
-              padding: EdgeInsets.all(16),
-              child: Text('تنظیمات',
-                  style: TextStyle(
-                      color: pal.cream,
-                      fontSize: 20,
-                      fontWeight: FontWeight.w800)),
+            const SizedBox(height: 20),
+            Center(
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(28),
+                child: Image.asset('assets/icon.png', width: 96, height: 96),
+              ),
             ),
-            ListTile(
-              title: Text('ظاهر',
-                  style:
-                      TextStyle(color: kGold, fontWeight: FontWeight.w700)),
-            ),
+            const SizedBox(height: 20),
+            _drawerRow(Icons.favorite, 'سلیقه‌ی من', () {
+              Navigator.pop(context);
+              _openTaste();
+            }),
+            _drawerRow(Icons.restore, 'بازگردانی از بکاپ',
+                folders.isEmpty
+                    ? null
+                    : () {
+                        Navigator.pop(context);
+                        restore();
+                      }),
             SwitchListTile(
               secondary: Icon(
                   widget.light ? Icons.light_mode : Icons.dark_mode,
-                  color: pal.cream),
-              title: Text('تم روشن', style: TextStyle(color: pal.cream)),
+                  color: pal.cream, size: 26),
+              title: Text('تم روشن',
+                  style: TextStyle(color: pal.cream, fontSize: 17)),
+              contentPadding:
+                  const EdgeInsets.symmetric(horizontal: 24, vertical: 2),
               value: widget.light,
               activeColor: kGold,
               onChanged: widget.onLightChanged,
             ),
+            _drawerRow(Icons.settings, 'تنظیمات', () {
+              Navigator.pop(context);
+              _openSettingsPage();
+            }),
+            Divider(color: pal.border, height: 32),
+            _drawerRow(Icons.system_update, 'بررسی به‌روزرسانی', () {
+              Navigator.pop(context);
+              _checkUpdate();
+            }),
+            _drawerRow(Icons.support_agent, 'پشتیبانی', () {
+              Navigator.pop(context);
+              _openSupport();
+            }),
+            _drawerRow(Icons.share, 'اشتراک‌گذاری برنامه', () {
+              Navigator.pop(context);
+              _shareApp();
+            }),
+            _drawerRow(Icons.privacy_tip_outlined, 'حریم خصوصی', () {
+              Navigator.pop(context);
+              _openPrivacy();
+            }),
+            _drawerRow(Icons.code, 'GitHub', () {
+              Navigator.pop(context);
+              _openGitHub();
+            }),
             ListTile(
-              title: Text('ایمنی',
-                  style:
-                      TextStyle(color: kGold, fontWeight: FontWeight.w700)),
+              leading: Icon(Icons.info_outline, color: pal.cream, size: 26),
+              title: Text('نسخه ${_faDigits(appVersion)}',
+                  style: TextStyle(color: pal.cream, fontSize: 17)),
+              contentPadding:
+                  const EdgeInsets.symmetric(horizontal: 24, vertical: 2),
             ),
-            ListTile(
-              leading: Icon(Icons.restore, color: pal.cream),
-              title: Text('بازگردانی از بکاپ',
-                  style: TextStyle(color: pal.cream)),
-              subtitle: Text(
-                  folder == null ? 'اول پوشه‌ی آهنگ‌ها را انتخاب کن' : folder!,
-                  style: TextStyle(color: pal.muted, fontSize: 12)),
-              onTap: folder == null
-                  ? null
-                  : () {
-                      Navigator.pop(context);
-                      restore();
-                    },
-            ),
-            ListTile(
-              title: Text('درباره',
-                  style:
-                      TextStyle(color: kGold, fontWeight: FontWeight.w700)),
-            ),
-            ListTile(
-              leading: Icon(Icons.code, color: pal.cream),
-              title: Text('GitHub', style: TextStyle(color: pal.cream)),
-              onTap: _openGitHub,
-            ),
-            ListTile(
-              leading: Icon(Icons.info_outline, color: pal.cream),
-              title: Text('نسخه ${_faDigits(appVersion)}', style: TextStyle(color: pal.cream)),
-            ),
+            const SizedBox(height: 16),
           ],
         ),
       ),
@@ -1339,19 +1628,42 @@ class _HomePageState extends State<HomePage> {
           Text('پوشه‌ی آهنگ‌ها را انتخاب کن تا شروع کنیم',
               style: TextStyle(fontSize: 14, color: pal.muted)),
           SizedBox(height: 26),
-          if (folder != null)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 14),
-              child: Text(folder!,
-                  textDirection: TextDirection.ltr,
-                  style: TextStyle(color: pal.muted, fontSize: 13)),
+          for (final f in folders)
+            Container(
+              margin: const EdgeInsets.only(bottom: 8),
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              decoration: BoxDecoration(
+                color: pal.card,
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: pal.border),
+              ),
+              child: Row(mainAxisSize: MainAxisSize.min, children: [
+                Icon(Icons.folder, color: kGold, size: 18),
+                SizedBox(width: 8),
+                Flexible(
+                  child: Text(f,
+                      textDirection: TextDirection.ltr,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(color: pal.muted, fontSize: 13)),
+                ),
+                IconButton(
+                  icon: Icon(Icons.close, color: pal.muted, size: 18),
+                  visualDensity: VisualDensity.compact,
+                  onPressed: () =>
+                      setState(() => folders = [...folders]..remove(f)),
+                ),
+              ]),
             ),
+          SizedBox(height: 6),
           Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              _ghostButton('انتخاب پوشه', pickFolder),
+              _ghostButton(
+                  folders.isEmpty ? 'انتخاب پوشه' : 'افزودن پوشه', pickFolder),
               SizedBox(width: 12),
-              _goldButton('اسکن و شناسایی', folder == null ? null : scan),
+              _goldButton(
+                  'اسکن و شناسایی', folders.isEmpty ? null : scan),
             ],
           ),
           if (message != null) ...[
@@ -1509,7 +1821,7 @@ class _HomePageState extends State<HomePage> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(folder ?? '',
+              Text(folders.join('  ·  '),
                   textDirection: TextDirection.ltr,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(color: pal.muted, fontSize: 12)),
@@ -2030,6 +2342,240 @@ class _ShimmerState extends State<_Shimmer>
       opacity: Tween(begin: 0.35, end: 0.9).animate(
           CurvedAnimation(parent: _c, curve: Curves.easeInOut)),
       child: widget.child,
+    );
+  }
+}
+
+
+/// صفحه‌ی تنظیمات: ظاهر، ایمنی و درباره.
+class SettingsPage extends StatelessWidget {
+  final bool light;
+  final ValueChanged<bool> onLightChanged;
+  final List<String> folders;
+  final String appVersion;
+  final VoidCallback? onRestore;
+  final VoidCallback onGitHub;
+  const SettingsPage({
+    super.key,
+    required this.light,
+    required this.onLightChanged,
+    required this.folders,
+    required this.appVersion,
+    required this.onRestore,
+    required this.onGitHub,
+  });
+
+  Widget _section(String t) => ListTile(
+        title: Text(t,
+            style: const TextStyle(color: kGold, fontWeight: FontWeight.w700)),
+      );
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: pal.bg,
+      appBar: AppBar(
+        backgroundColor: pal.card,
+        foregroundColor: pal.cream,
+        title: const Text('تنظیمات',
+            style: TextStyle(fontFamily: 'Vazirmatn')),
+      ),
+      body: SafeArea(
+        child: ListView(
+          children: [
+            _section('ظاهر'),
+            SwitchListTile(
+              secondary: Icon(light ? Icons.light_mode : Icons.dark_mode,
+                  color: pal.cream),
+              title: Text('تم روشن', style: TextStyle(color: pal.cream)),
+              value: light,
+              activeColor: kGold,
+              onChanged: onLightChanged,
+            ),
+            _section('ایمنی'),
+            ListTile(
+              leading: Icon(Icons.restore, color: pal.cream),
+              title: Text('بازگردانی از بکاپ',
+                  style: TextStyle(color: pal.cream)),
+              subtitle: Text(
+                  folders.isEmpty
+                      ? 'اول پوشه‌ی آهنگ‌ها را انتخاب کن'
+                      : folders.join('\n'),
+                  style: TextStyle(color: pal.muted, fontSize: 12)),
+              onTap: onRestore,
+            ),
+            _section('درباره'),
+            ListTile(
+              leading: Icon(Icons.code, color: pal.cream),
+              title: Text('GitHub', style: TextStyle(color: pal.cream)),
+              onTap: onGitHub,
+            ),
+            ListTile(
+              leading: Icon(Icons.info_outline, color: pal.cream),
+              title: Text('نسخه ${_faDigits(appVersion)}',
+                  style: TextStyle(color: pal.cream)),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// سلیقه‌ی من: فقط تگ فایل‌های پوشه‌های انتخاب‌شده، روی خود گوشی.
+class TastePage extends StatefulWidget {
+  final List<String> folders;
+  final Future<bool> Function() ensureStorage;
+  final List<TasteSong>? sample; // برای پیش‌نمایش/تست
+  const TastePage({super.key, required this.folders,
+      required this.ensureStorage, this.sample});
+  @override
+  State<TastePage> createState() => _TastePageState();
+}
+
+class _TastePageState extends State<TastePage> {
+  TasteStats? stats;
+  bool loading = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    if (widget.sample != null) {
+      stats = computeTaste(widget.sample!);
+      loading = false;
+      return;
+    }
+    final songs = <TasteSong>[];
+    if (widget.folders.isNotEmpty && await widget.ensureStorage()) {
+      for (final dir in widget.folders) {
+        try {
+          for (final f in Directory(dir).listSync().whereType<File>().where(
+              (f) => ['.mp3', '.m4a', '.flac']
+                  .any((e) => f.path.toLowerCase().endsWith(e)))) {
+            try {
+              final head =
+                  await f.openRead(0, 16).expand((e) => e).toList();
+              final format =
+                  sniffFormat(head) ?? f.path.split('.').last.toLowerCase();
+              final tag = await readTags(f.path, format);
+              songs.add(TasteSong(
+                  artist: tag.artist ?? '', title: tag.title ?? '',
+                  genre: tag.genre ?? '', year: tag.year ?? ''));
+            } catch (_) {}
+          }
+        } catch (_) {}
+      }
+    }
+    if (mounted) {
+      setState(() {
+        stats = computeTaste(songs);
+        loading = false;
+      });
+    }
+  }
+
+  Widget _section(String title, List<MapEntry<String, int>> items,
+      {bool percent = false}) {
+    if (items.isEmpty) return SizedBox.shrink();
+    final max = items.first.value;
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Padding(
+        padding: const EdgeInsets.fromLTRB(4, 18, 4, 8),
+        child: Text(title,
+            style: TextStyle(color: kGold, fontWeight: FontWeight.w800,
+                fontSize: 16)),
+      ),
+      for (final e in items)
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: 4),
+          child: Row(children: [
+            Expanded(
+              child: Text(e.key,
+                  maxLines: 1, overflow: TextOverflow.ellipsis,
+                  style: TextStyle(color: pal.cream)),
+            ),
+            SizedBox(width: 10),
+            SizedBox(
+              width: 110,
+              child: LinearProgressIndicator(
+                value: max == 0 ? 0 : e.value / max,
+                minHeight: 7,
+                borderRadius: BorderRadius.circular(7),
+                backgroundColor: pal.card,
+                valueColor: AlwaysStoppedAnimation(kGold),
+              ),
+            ),
+            SizedBox(width: 10),
+            SizedBox(
+              width: 52,
+              child: Text(
+                  percent && stats!.total > 0
+                      ? '${faNum((e.value * 100 / stats!.total).round())}٪'
+                      : faNum(e.value),
+                  style: TextStyle(color: pal.muted)),
+            ),
+          ]),
+        ),
+    ]);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final st = stats;
+    return Scaffold(
+      backgroundColor: pal.bg,
+      appBar: AppBar(
+        backgroundColor: pal.card,
+        foregroundColor: pal.cream,
+        title: Text('سلیقه‌ی من',
+            style: TextStyle(fontFamily: 'Vazirmatn')),
+      ),
+      body: SafeArea(
+        child: loading
+            ? Center(child: CircularProgressIndicator(color: kGold))
+            : (st == null || st.total == 0)
+                ? Center(
+                    child: Padding(
+                      padding: const EdgeInsets.all(24),
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Icon(Icons.favorite_border, size: 72,
+                              color: pal.muted),
+                          SizedBox(height: 16),
+                          Text(
+                              widget.folders.isEmpty
+                                  ? 'اول پوشه‌ی آهنگ‌ها را انتخاب کن'
+                                  : 'تگی پیدا نشد',
+                              style: TextStyle(color: pal.cream,
+                                  fontSize: 17,
+                                  fontWeight: FontWeight.w700)),
+                        ],
+                      ),
+                    ),
+                  )
+                : ListView(
+                    padding: const EdgeInsets.fromLTRB(20, 16, 20, 28),
+                    children: [
+                      Text('${faNum(st.total)} آهنگ',
+                          style: TextStyle(color: pal.muted)),
+                      if (st.summary.isNotEmpty) ...[
+                        SizedBox(height: 10),
+                        Text(st.summary,
+                            style: TextStyle(color: pal.cream, fontSize: 17,
+                                fontWeight: FontWeight.w700, height: 1.7)),
+                      ],
+                      _section('خواننده‌های محبوب', st.artists),
+                      _section('سبک‌ها', st.genres, percent: true),
+                      _section('دهه‌ها', st.decades),
+                      _section('زبان‌ها', st.languages, percent: true),
+                    ],
+                  ),
+      ),
     );
   }
 }

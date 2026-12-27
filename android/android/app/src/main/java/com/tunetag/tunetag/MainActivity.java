@@ -78,6 +78,15 @@ public class MainActivity extends FlutterActivity {
                             Uri.parse((String) call.argument("url"))));
                     } catch (Exception ignored) {}
                     result.success(null);
+                } else if (call.method.equals("shareText")) {
+                    try {
+                        Intent send = new Intent(Intent.ACTION_SEND);
+                        send.setType("text/plain");
+                        send.putExtra(Intent.EXTRA_TEXT,
+                            (String) call.argument("text"));
+                        startActivity(Intent.createChooser(send, null));
+                    } catch (Exception ignored) {}
+                    result.success(null);
                 } else if (call.method.equals("openFolder")) {
                     // نمایش نتایج: پوشه‌ی آهنگ‌ها در فایل‌منیجر باز می‌شود
                     try {
