@@ -1,11 +1,11 @@
 # -*- coding: utf-8 -*-
-# TuneTag — Copyright (C) 2026 Matin Zahedi
+# TagNava — Copyright (C) 2026 Matin Zahedi
 # Licensed under the GNU General Public License v3.0; see LICENSE.
-"""TuneTag — رابط گرافیکی دسکتاپ (PySide6).
+"""TagNava — رابط گرافیکی دسکتاپ (PySide6).
 
 اجرا: python gui.py
 ساخت فایل اجرایی بدون پنجره‌ی فرمان:
-  python -m PyInstaller --onefile --windowed --name TuneTag --icon icon.ico --add-data "fonts;fonts" --add-data "icon.png;." gui.py
+  python -m PyInstaller --onefile --windowed --name TagNava --icon icon.ico --add-data "fonts;fonts" --add-data "icon.png;." gui.py
 
 فونت رابط «وزیرمتن» است و از پوشه‌ی fonts بارگذاری می‌شود
 (لایسنس SIL OFL 1.1 — فایل fonts/OFL.txt).
@@ -76,7 +76,7 @@ def set_windows_app_id():
     try:
         import ctypes
         ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID(
-            "iGhermezi.TuneTag")
+            "iGhermezi.TagNava")
     except Exception:
         pass
 
@@ -919,7 +919,7 @@ class CoverWorker(QThread):
             return self.cache[url]
         try:
             req = urllib.request.Request(
-                url, headers={"User-Agent": "TuneTag/1.0"})
+                url, headers={"User-Agent": "TagNava/1.0"})
             with urllib.request.urlopen(req, timeout=12) as resp:
                 data = resp.read()
         except Exception:
@@ -1112,7 +1112,7 @@ class ApplyWorker(QThread):
 class MainWindow(QMainWindow):
     def __init__(self):
         super().__init__()
-        self.setWindowTitle("TuneTag")
+        self.setWindowTitle("TagNava")
         self.resize(1320, 820)
         self.setMinimumSize(1080, 680)
         icon = app_icon()
@@ -1186,7 +1186,7 @@ class MainWindow(QMainWindow):
                 46, 46, Qt.KeepAspectRatio, Qt.SmoothTransformation)
             pic.setPixmap(pix)
             brand_row.addWidget(pic)
-        brand = QLabel("TuneTag")
+        brand = QLabel("TagNava")
         brand.setObjectName("brand")
         brand.setLayoutDirection(Qt.LeftToRight)
         brand_row.addWidget(brand)
@@ -1270,7 +1270,7 @@ class MainWindow(QMainWindow):
         github_btn.setLayoutDirection(Qt.LeftToRight)
         github_btn.clicked.connect(
             lambda: QDesktopServices.openUrl(
-                QUrl("https://github.com/iGhermezi/tunetag")))
+                QUrl("https://github.com/iGhermezi/tagnava")))
         box.addWidget(github_btn)
         return bar
 
@@ -1702,7 +1702,7 @@ class MainWindow(QMainWindow):
 
     def _ask_resume(self):
         box = QMessageBox(self)
-        box.setWindowTitle("TuneTag")
+        box.setWindowTitle("TagNava")
         box.setText("ادامه از چک‌پوینت؟")
         box.setMinimumWidth(340)
         yes_btn = box.addButton("بله", QMessageBox.YesRole)
@@ -1786,7 +1786,7 @@ class MainWindow(QMainWindow):
 
     def _network_dialog(self):
         box = QMessageBox(self)
-        box.setWindowTitle("TuneTag")
+        box.setWindowTitle("TagNava")
         box.setText("اتصال اینترنت قطع شد")
         box.setMinimumWidth(380)
         continue_btn = box.addButton("ادامه از همان‌جا",
@@ -2492,7 +2492,7 @@ class MainWindow(QMainWindow):
         self._reset_to_initial()
 
     def _message(self, text):
-        QMessageBox.information(self, "TuneTag", text)
+        QMessageBox.information(self, "TagNava", text)
 
 
 def main():

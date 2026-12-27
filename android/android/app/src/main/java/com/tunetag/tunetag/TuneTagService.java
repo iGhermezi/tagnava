@@ -13,7 +13,7 @@ import android.content.pm.ServiceInfo;
 import android.os.Build;
 import android.os.IBinder;
 
-public class TuneTagService extends Service {
+public class TagNavaService extends Service {
     public static final String CHANNEL_ID = "tunetag_progress";
     public static final int NOTIF_ID = 1001;
     public static final int DONE_NOTIF_ID = 1002;
@@ -28,7 +28,7 @@ public class TuneTagService extends Service {
             (NotificationManager) ctx.getSystemService(Context.NOTIFICATION_SERVICE);
         if (nm.getNotificationChannel(CHANNEL_ID) == null) {
             NotificationChannel ch = new NotificationChannel(
-                CHANNEL_ID, "TuneTag", NotificationManager.IMPORTANCE_LOW);
+                CHANNEL_ID, "TagNava", NotificationManager.IMPORTANCE_LOW);
             ch.setDescription("پیشرفت اسکن و اعمال تغییرات");
             nm.createNotificationChannel(ch);
         }
@@ -63,7 +63,7 @@ public class TuneTagService extends Service {
     public int onStartCommand(Intent intent, int flags, int startId) {
         ensureChannel(this);
         String title = intent != null && intent.hasExtra("title")
-            ? intent.getStringExtra("title") : "TuneTag";
+            ? intent.getStringExtra("title") : "TagNava";
         String text = intent != null && intent.hasExtra("text")
             ? intent.getStringExtra("text") : "";
         int percent = intent != null ? intent.getIntExtra("percent", -1) : -1;

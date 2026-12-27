@@ -1,18 +1,18 @@
-# TuneTag 🎵
+# TagNava 🎵
 
 **تگ، کاور و متن آهنگ‌ها را مرتب کن.**
 
-TuneTag کتابخانه‌ی موزیک تو را اسکن می‌کند، اسم رسمی خواننده و آهنگ و
+TagNava کتابخانه‌ی موزیک تو را اسکن می‌کند، اسم رسمی خواننده و آهنگ و
 آلبوم را پیدا می‌کند، کاور و متن آهنگ را می‌گذارد، واترمارک سایت‌های
 دانلود را از تگ‌ها پاک می‌کند و در صورت خواستن فایل‌ها را به شکل
 `Artist - Title` تغییر نام می‌دهد.
 
-![TuneTag](docs/screenshot.png)
+![TagNava](docs/screenshot.png)
 
 ## دانلود
 
 آخرین نسخه‌ی آماده‌ی ویندوز و اندروید در صفحه‌ی
-[Releases](https://github.com/iGhermezi/tunetag/releases) است.
+[Releases](https://github.com/iGhermezi/tagnava/releases) است.
 
 ## قانون اصلی: کمترین خطا
 
@@ -38,7 +38,7 @@ pip install -r requirements.txt
 python gui.py
 ```
 
-ساخت فایل اجرایی تکی (`TuneTag.exe`) و جزئیات کامل در
+ساخت فایل اجرایی تکی (`TagNava.exe`) و جزئیات کامل در
 [`desktop/README.md`](desktop/README.md) آمده است.
 
 ### ساخت نسخه‌ی اندروید
@@ -54,15 +54,15 @@ flutter build apk --release
 
 شناسایی آهنگ از [iTunes Search API](https://performance-partners.apple.com/search-api)
 و [MusicBrainz](https://musicbrainz.org/) و متن آهنگ از
-[LRCLIB](https://lrclib.net/) گرفته می‌شود. TuneTag به هیچ‌کدام از این
+[LRCLIB](https://lrclib.net/) گرفته می‌شود. TagNava به هیچ‌کدام از این
 سرویس‌ها وابسته یا متعلق نیست.
 
 فونت وزیرمتن با لایسنس SIL OFL 1.1 استفاده شده است
 (`desktop/fonts/OFL.txt`).
 
-کاور و متن آهنگ مال صاحب‌های حقشان است؛ TuneTag فقط موقع اجرا و به
+کاور و متن آهنگ مال صاحب‌های حقشان است؛ TagNava فقط موقع اجرا و به
 درخواست خودت آن‌ها را داخل فایل‌های خودت می‌گذارد و هیچ‌کدام را
-میزبان یا پخش نمی‌کند. TuneTag پروژه‌ای مستقل است و به اپل،
+میزبان یا پخش نمی‌کند. TagNava پروژه‌ای مستقل است و به اپل،
 MusicBrainz یا LRCLIB وابسته نیست. جزئیات در
 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) و
 [PRIVACY.md](PRIVACY.md).
@@ -75,7 +75,7 @@ MusicBrainz یا LRCLIB وابسته نیست. جزئیات در
 
 ---
 
-*TuneTag fixes your music library's tags, cover art and lyrics with the
+*TagNava fixes your music library's tags, cover art and lyrics with the
 lowest possible error rate: only matches where every signal agrees —
 including track duration — are applied automatically. Windows desktop
 (Python/PySide6) in `desktop/`, Android (Flutter) in `android/`.*

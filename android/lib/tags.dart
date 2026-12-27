@@ -1,6 +1,6 @@
-// TuneTag — Copyright (C) 2026 Matin Zahedi
+// TagNava — Copyright (C) 2026 Matin Zahedi
 // Licensed under the GNU General Public License v3.0; see LICENSE.
-// Pure-Dart audio tag IO for TuneTag Android.
+// Pure-Dart audio tag IO for TagNava Android.
 //
 // No Flutter, no pub packages: only dart:io / dart:convert / dart:typed_data.
 // Mirrors the desktop reference (music-fixer/engine.py, mutagen behaviour):
@@ -885,7 +885,7 @@ Uint8List _writeFlac(Uint8List bytes, Map<String, String> meta,
   };
 
   // Existing comment entries (unknown keys preserved, order preserved).
-  var vendor = 'TuneTag';
+  var vendor = 'TagNava';
   var entries = <(String, String)>[];
   var hadComment = false;
   for (final block in flac.blocks) {

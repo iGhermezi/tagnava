@@ -1,6 +1,6 @@
-// TuneTag — Copyright (C) 2026 Matin Zahedi
+// TagNava — Copyright (C) 2026 Matin Zahedi
 // Licensed under the GNU General Public License v3.0; see LICENSE.
-// موتور اصلاح تگ موزیک — پورت وفادارانه‌ی engine.py دسکتاپ (TuneTag)
+// موتور اصلاح تگ موزیک — پورت وفادارانه‌ی engine.py دسکتاپ (TagNava)
 // به Dart خالص (بدون Flutter و بدون پکیج؛ فقط dart:io / dart:convert / dart:math).
 //
 // قانون اصلی: حدس ممنوع.
@@ -13,7 +13,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math' as math;
 
-const String userAgent = 'TuneTag/1.0 (https://github.com/iGhermezi/tunetag)';
+const String userAgent = 'TagNava/1.0 (https://github.com/iGhermezi/tagnava)';
 const Map<String, String> headers = {'User-Agent': userAgent};
 
 // ---------------------------------------------------------------------------

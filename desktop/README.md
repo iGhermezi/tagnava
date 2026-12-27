@@ -1,4 +1,4 @@
-# TuneTag 🎵
+# TagNava 🎵
 
 برنامه‌ای برای مرتب‌کردن کتابخانه‌ی موزیک: اسم رسمی خواننده و آهنگ و آلبوم،
 کاور و متن آهنگ را پیدا می‌کند، واترمارک سایت‌های دانلود را از تگ‌ها پاک
@@ -39,10 +39,10 @@ python gui.py
 
 ```
 python -m pip install mutagen PySide6 pyinstaller
-python -m PyInstaller --onefile --windowed --name TuneTag --icon icon.ico --add-data "fonts;fonts" --add-data "icon.png;." gui.py
+python -m PyInstaller --onefile --windowed --name TagNava --icon icon.ico --add-data "fonts;fonts" --add-data "icon.png;." gui.py
 ```
 
-خروجی `dist\TuneTag.exe` است و همان یک فایل را می‌توانی برای بقیه
+خروجی `dist\TagNava.exe` است و همان یک فایل را می‌توانی برای بقیه
 بفرستی. `--windowed` یعنی هنگام اجرا هیچ پنجره‌ی فرمانی باز نمی‌شود و
 `--add-data "fonts;fonts"` فونت وزیرمتن و `--add-data "icon.png;."`
 آیکن پنجره و تسک‌بار را داخل همان فایل جا می‌دهد (`--icon` به‌تنهایی

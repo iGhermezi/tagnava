@@ -1,6 +1,6 @@
 # حریم خصوصی
 
-TuneTag هیچ حساب کاربری ندارد، هیچ اطلاعاتی جمع‌آوری نمی‌کند و هیچ
+TagNava هیچ حساب کاربری ندارد، هیچ اطلاعاتی جمع‌آوری نمی‌کند و هیچ
 ردیاب یا آماری نمی‌فرستد. فایل‌های آهنگ تو روی دستگاه خودت می‌مانند
 و هیچ فایلی برای ما یا هیچ سروری فرستاده نمی‌شود.
 
@@ -29,7 +29,7 @@ TuneTag هیچ حساب کاربری ندارد، هیچ اطلاعاتی جمع
 
 ---
 
-*Privacy summary: TuneTag has no account, no analytics and no
+*Privacy summary: TagNava has no account, no analytics and no
 telemetry, and never uploads your music files. To identify a song it
 sends the artist and track name (plus album and duration for lyrics)
 to the iTunes Search API, MusicBrainz, the Cover Art Archive and

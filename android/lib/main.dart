@@ -1,4 +1,4 @@
-// TuneTag — Copyright (C) 2026 Matin Zahedi
+// TagNava — Copyright (C) 2026 Matin Zahedi
 // Licensed under the GNU General Public License v3.0; see LICENSE.
 import 'dart:convert';
 import 'dart:io';
@@ -79,14 +79,14 @@ SongRow rowFromJson(Map<String, dynamic> j) => SongRow(
           .toList(),
     );
 
-void main() => runApp(const TuneTagApp());
+void main() => runApp(const TagNavaApp());
 
-class TuneTagApp extends StatelessWidget {
-  const TuneTagApp({super.key});
+class TagNavaApp extends StatelessWidget {
+  const TagNavaApp({super.key});
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'TuneTag',
+      title: 'TagNava',
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
         brightness: Brightness.dark,
@@ -500,7 +500,7 @@ class _HomePageState extends State<HomePage> {
   Future<void> _openGitHub() async {
     try {
       await _channel.invokeMethod(
-          'openUrl', {'url': 'https://github.com/iGhermezi/tunetag'});
+          'openUrl', {'url': 'https://github.com/iGhermezi/tagnava'});
     } catch (_) {}
   }
 
@@ -1070,7 +1070,7 @@ class _HomePageState extends State<HomePage> {
           const Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text('TuneTag',
+              Text('TagNava',
                   style: TextStyle(
                       fontSize: 22, fontWeight: FontWeight.w800, color: kCream)),
               Text('تگ، کاور و متن آهنگ‌ها را مرتب کن',

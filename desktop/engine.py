@@ -1,4 +1,4 @@
-# TuneTag — Copyright (C) 2026 Matin Zahedi
+# TagNava — Copyright (C) 2026 Matin Zahedi
 # Licensed under the GNU General Public License v3.0; see LICENSE.
 # -*- coding: utf-8 -*-
 """موتور اصلاح تگ موزیک.
@@ -32,7 +32,7 @@ from mutagen.id3 import APIC, ID3, TALB, TCON, TDRC, TIT2, TPE1, TRCK, USLT
 from mutagen.mp3 import MP3
 from mutagen.mp4 import MP4, MP4Cover
 
-HEADERS = {"User-Agent": "TuneTag/1.0 (https://github.com/iGhermezi/tunetag)"}
+HEADERS = {"User-Agent": "TagNava/1.0 (https://github.com/iGhermezi/tagnava)"}
 AUDIO_EXTS = {".mp3", ".m4a", ".flac"}
 BACKUP_DIRNAME = "_musicfixer_backup"
 CHECKPOINT_DIRNAME = "_tunetag_checkpoint"

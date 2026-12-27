@@ -35,7 +35,7 @@ public class MainActivity extends FlutterActivity {
                         requestPermissions(
                             new String[]{Manifest.permission.POST_NOTIFICATIONS}, 7);
                     }
-                    Intent svc = new Intent(this, TuneTagService.class);
+                    Intent svc = new Intent(this, TagNavaService.class);
                     svc.putExtra("title", (String) call.argument("title"));
                     svc.putExtra("text", (String) call.argument("text"));
                     svc.putExtra("percent", -1);
@@ -46,7 +46,7 @@ public class MainActivity extends FlutterActivity {
                     }
                     result.success(null);
                 } else if (call.method.equals("updateNotification")) {
-                    Intent svc = new Intent(this, TuneTagService.class);
+                    Intent svc = new Intent(this, TagNavaService.class);
                     svc.putExtra("title", (String) call.argument("title"));
                     svc.putExtra("text", (String) call.argument("text"));
                     Integer pct = call.argument("percent");
@@ -58,10 +58,10 @@ public class MainActivity extends FlutterActivity {
                     }
                     result.success(null);
                 } else if (call.method.equals("stopService")) {
-                    stopService(new Intent(this, TuneTagService.class));
+                    stopService(new Intent(this, TagNavaService.class));
                     String doneTitle = call.argument("doneTitle");
                     if (doneTitle != null) {
-                        TuneTagService.showDone(this, doneTitle,
+                        TagNavaService.showDone(this, doneTitle,
                             (String) call.argument("doneText"));
                     }
                     result.success(null);

@@ -77,14 +77,14 @@ jobs:
       - name: Build exe
         working-directory: desktop
         run: >
-          python -m PyInstaller --onefile --windowed --name TuneTag
+          python -m PyInstaller --onefile --windowed --name TagNava
           --icon icon.ico --add-data "fonts;fonts" --add-data "icon.png;."
           gui.py
       - name: Upload exe
         uses: actions/upload-artifact@v4
         with:
           name: tunetag-windows
-          path: desktop/dist/TuneTag.exe
+          path: desktop/dist/TagNava.exe
 
   release:
     name: Publish release
@@ -101,22 +101,22 @@ jobs:
       - name: Create GitHub release
         uses: softprops/action-gh-release@v2
         with:
-          name: TuneTag ${{ github.ref_name }}
+          name: TagNava ${{ github.ref_name }}
           body: |
             ## دانلود / Download
 
-            - **Windows:** `TuneTag.exe` را دانلود و اجرا کنید. نیازی به نصب نیست.
+            - **Windows:** `TagNava.exe` را دانلود و اجرا کنید. نیازی به نصب نیست.
             - **Android:** `app-release.apk` را دانلود و نصب کنید (اگر در این نسخه موجود باشد).
 
-            TuneTag تگ، کاور و متن آهنگ‌ها را مرتب می‌کند؛ فقط تطابق‌های قطعی خودکار اعمال می‌شوند.
+            TagNava تگ، کاور و متن آهنگ‌ها را مرتب می‌کند؛ فقط تطابق‌های قطعی خودکار اعمال می‌شوند.
 
             ---
 
-            - **Windows:** download and run `TuneTag.exe`. No installation needed.
+            - **Windows:** download and run `TagNava.exe`. No installation needed.
             - **Android:** download and install `app-release.apk` (when included in this release).
 
-            TuneTag fixes music tags, cover art and lyrics with the lowest error rate — only certain matches auto-apply.
+            TagNava fixes music tags, cover art and lyrics with the lowest error rate — only certain matches auto-apply.
           files: |
-            dist/TuneTag.exe
+            dist/TagNava.exe
             dist/app-release.apk
           fail_on_unmatched_files: false

@@ -1,4 +1,4 @@
-# TuneTag — Copyright (C) 2026 Matin Zahedi
+# TagNava — Copyright (C) 2026 Matin Zahedi
 # Licensed under the GNU General Public License v3.0; see LICENSE.
 # -*- coding: utf-8 -*-
 """اصلاح‌گر تگ موزیک — رابط وب محلی فارسی.
@@ -159,7 +159,7 @@ PAGE = r"""<!DOCTYPE html>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>TuneTag</title>
+<title>TagNava</title>
 <style>
   :root{--bg:#101014;--card:#1a1a21;--line:#2a2a35;--text:#ececf1;
         --muted:#9a9aa8;--accent:#e8b34b;--green:#3fb96f;--amber:#e0a23c;
@@ -212,7 +212,7 @@ PAGE = r"""<!DOCTYPE html>
 </head>
 <body>
 <div class="wrap">
-  <h1>🎵 TuneTag</h1>
+  <h1>🎵 TagNava</h1>
   <p class="sub">پوشه‌ی موزیکت را انتخاب کن. برنامه هر آهنگ را از روی تگ فعلی و اسم فایل
   در iTunes و MusicBrainz پیدا می‌کند و مدت آهنگ داور نهایی است.
   فقط تطابق‌های <b>قطعی</b> خودکار تیک می‌خورند؛ نامطمئن‌ها را خودت انتخاب می‌کنی.

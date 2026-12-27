@@ -1,4 +1,4 @@
-# TuneTag roadmap
+# TagNava roadmap
 
 ## Next
 - [ ] «سلیقه‌ی من» — taste profile statistics from the user's library
