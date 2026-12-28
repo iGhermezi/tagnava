@@ -57,6 +57,9 @@ class TagData {
   String? track;
   String? lyrics;
   List<int>? coverBytes;
+  // حضور فریم/بلاک کاور، حتی اگر بایت‌هایش قابل استخراج نباشد؛
+  // مثل دسکتاپ که وجود APIC/covr/picture را کافی می‌داند.
+  bool coverPresent = false;
   double duration = 0; // seconds
 
   TagData({
@@ -71,7 +74,8 @@ class TagData {
     this.duration = 0,
   });
 
-  bool get hasCover => coverBytes != null && coverBytes!.isNotEmpty;
+  bool get hasCover =>
+      coverPresent || (coverBytes != null && coverBytes!.isNotEmpty);
   bool get hasLyrics => lyrics != null && lyrics!.trim().isNotEmpty;
 }
 
@@ -392,6 +396,9 @@ TagData _readMp3(Uint8List bytes) {
   data.track = _id3TextFrame(tag, ['TRCK']);
 
   for (final f in tag.frames) {
+    if (f.id == 'APIC' && f.payload.isNotEmpty) {
+      data.coverPresent = true;
+    }
     if (f.id == 'APIC' && data.coverBytes == null && f.payload.length > 4) {
       final enc = f.payload[0];
       var p = _id3TerminatorEnd(f.payload, 1, 0); // MIME, latin1, NUL-term
@@ -850,9 +857,14 @@ TagData _readFlac(Uint8List bytes) {
         comments.putIfAbsent(key.toLowerCase(), () => value);
       }
     } else if (block.type == 6) {
-      final pic = _flacPictureData(block.data);
-      anyCover ??= pic;
-      if (_flacPictureType(block.data) == 3) cover ??= pic;
+      data.coverPresent = true;
+      try {
+        final pic = _flacPictureData(block.data);
+        anyCover ??= pic;
+        if (_flacPictureType(block.data) == 3) cover ??= pic;
+      } on FormatException {
+        // بلاک کاور هست ولی خراب است؛ خواندن بقیه‌ی تگ‌ها ادامه یابد.
+      }
     }
   }
   data.title = _clean(comments['title']);
@@ -1127,14 +1139,18 @@ TagData _readM4a(Uint8List bytes) {
   data.lyrics = textOf('\u00A9lyr');
 
   for (final item in _parseAtoms(bytes, ilst.payloadStart, ilst.end)) {
+    if (item.type == 'covr') data.coverPresent = true;
     final d = _ilstData(bytes, item);
     if (d == null) continue;
     if (item.type == 'trkn' && d.$2.length >= 6) {
       final n = _u16be(d.$2, 2);
       final total = _u16be(d.$2, 4);
       if (n > 0) data.track = total > 0 ? '$n/$total' : '$n';
-    } else if (item.type == 'covr' && data.coverBytes == null) {
-      if (d.$2.isNotEmpty) data.coverBytes = d.$2;
+    } else if (item.type == 'covr') {
+      data.coverPresent = true;
+      if (data.coverBytes == null && d.$2.isNotEmpty) {
+        data.coverBytes = d.$2;
+      }
     }
   }
   return data;

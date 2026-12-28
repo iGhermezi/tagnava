@@ -444,11 +444,39 @@ def compute_taste(songs):
             "summary": ("، ".join(parts) + ".") if parts else ""}
 
 
-def read_taste_songs(folders):
+def read_taste_songs(folders, searcher=None, progress=None):
+    """سلیقه از نسخه‌ی اصلاح‌شده‌ی آهنگ‌ها حساب می‌شود، فقط در حافظه:
+    هر آهنگ شناسایی می‌شود (آنلاین/کش) و اگر تطابق قطعی یا تمیزکردن
+    تگ فعلی بود همان داده می‌آید؛ وگرنه تگ فعلی/اسم فایل. هیچ فایلی
+    نوشته یا تغییر نام داده نمی‌شود."""
+    infos = scan_folders(folders)
     songs = []
-    for info in scan_folders(folders):
-        songs.append({k: unwrap(info.get(k)) or ""
-                      for k in ("artist", "title", "genre", "year")})
+    for i, info in enumerate(infos):
+        song = None
+        if searcher is not None:
+            try:
+                row = match_row(info, searcher)
+            except Exception:
+                row = None
+            if row and row.get("status") in ("certain", "cleaned", "done") \
+                    and row.get("proposal"):
+                p = row["proposal"]
+                song = {k: p.get(k) or ""
+                        for k in ("artist", "title", "genre", "year")}
+        if song is None:
+            artist, title = identity(info["file"], info)
+            song = {"artist": artist or unwrap(info.get("artist")) or "",
+                    "title": title or unwrap(info.get("title")) or "",
+                    "genre": clean_genre(info.get("genre")),
+                    "year": clean_year(info.get("year"))}
+        songs.append(song)
+        if progress:
+            progress(i + 1, len(infos))
+    if searcher is not None:
+        try:
+            searcher.save_cache()
+        except Exception:
+            pass
     return songs
 
 
@@ -604,6 +632,37 @@ def judge(artist, title, duration, cand, effect=False):
     return None, scores
 
 
+def _field_eq(existing, proposal):
+    return not proposal or norm(existing) == norm(proposal)
+
+
+def _track_eq(existing, proposal):
+    if not proposal:
+        return True
+    def lead(s):
+        m = re.search(r"(\d+)", str(s or ""))  # m4a: "(1, 0)"
+        return int(m.group(1)) if m else None
+    return lead(existing) == lead(proposal)
+
+
+def tags_match_proposal(info, cand):
+    """تگ فعلی فایل همین پیشنهاد است؟"""
+    return (norm(info.get("artist")) == norm(cand.get("artist"))
+            and norm(info.get("title")) == norm(cand.get("title"))
+            and _field_eq(info.get("album"), cand.get("album"))
+            and _field_eq(info.get("genre"), cand.get("genre"))
+            and (not cand.get("year")
+                 or clean_year(info.get("year")) == clean_year(cand["year"]))
+            and _track_eq(info.get("track"), cand.get("track")))
+
+
+def is_already_done(info, cand):
+    """«درست‌شده»: تگ‌ها همان پیشنهادند و کاور هست (یا منبعی نیست).
+    کاورِ غایب با منبع موجود یعنی هنوز کار دارد تا کاور بیاید."""
+    return tags_match_proposal(info, cand) and \
+        (info.get("has_cover") or not cand.get("artwork_url"))
+
+
 def match_row(info, searcher):
     """برای یک فایل نتیجه می‌سازد: وضعیت + پیشنهاد + گزینه‌ها."""
     artist, title = identity(info["file"], info)
@@ -683,11 +742,22 @@ def match_row(info, searcher):
             cand["year"] = clean_year(info.get("year"))
         cand["album"] = clean_album(cand.get("album"), cand["artist"],
                                     cand["title"]) or cand.get("album", "")
-        base["status"] = "certain"
         base["proposal"] = cand
-        base["note"] = f"تطابق قطعی از {cand['via']} (اسم و مدت توافق دارند)"
+        if is_already_done(info, cand):
+            base["status"] = "done"
+            base["note"] = "از قبل درست است؛ تغییری لازم نیست"
+        else:
+            base["status"] = "certain"
+            base["note"] = f"تطابق قطعی از {cand['via']} (اسم و مدت توافق دارند)"
         return base
     if uniq:
+        applied = next((c for _, c, _ in uniq
+                        if is_already_done(info, c)), None)
+        if applied is not None:
+            base["status"] = "done"
+            base["proposal"] = dict(applied)
+            base["note"] = "از قبل درست است؛ تغییری لازم نیست"
+            return base
         base["status"] = "uncertain"
         base["proposal"] = dict(uniq[0][1])
         if effect and not EFFECT_RE.search(base["proposal"]["title"]):
@@ -704,7 +774,12 @@ def match_row(info, searcher):
             "genre": clean_genre(info.get("genre")),
             "track": "", "artwork_url": "", "source_url": "",
             "duration": duration, "via": "تگ فعلی تمیز‌شده"}
-        base["note"] = "منبع رسمی پیدا نشد؛ فقط واترمارک تگ فعلی پاک می‌شود"
+        if tags_match_proposal(info, base["proposal"]) and not any(
+                is_siteish(info.get(k)) for k in ("artist", "title", "album")):
+            base["status"] = "done"
+            base["note"] = "از قبل درست است؛ تغییری لازم نیست"
+        else:
+            base["note"] = "منبع رسمی پیدا نشد؛ فقط واترمارک تگ فعلی پاک می‌شود"
         return base
     base["note"] = "شناسایی نشد"
     return base
@@ -764,6 +839,24 @@ def fetch_lyrics(artist, title, duration, album="", online=True):
     return lyrics if is_real_lyrics(lyrics) else None
 
 
+def fetch_cover_with_fallback(searcher, artist, title, primary_url,
+                              online=True):
+    """کاور با جایگزین iTunes اگر لینک اصلی کاور نداشت."""
+    cover = fetch_cover(primary_url, online=online)
+    if cover or not online or searcher is None:
+        return cover
+    for cand in searcher.itunes_candidates(artist, title):
+        url = cand.get("artwork_url") or ""
+        if not url or url == primary_url:
+            continue
+        if sim(artist, cand.get("artist")) >= 0.85 and \
+                sim(title, cand.get("title")) >= 0.90:
+            cover = fetch_cover(url, online=online)
+            if cover:
+                return cover
+    return None
+
+
 def fetch_cover(url, online=True):
     if not online or not url:
         return None
@@ -815,7 +908,7 @@ def file_hash(path):
 
 def _identity_key(row):
     """کلید هویت آهنگ یا None اگر برای حذف امن کافی نیست."""
-    if row.get("status") not in ("certain", "cleaned"):
+    if row.get("status") not in ("certain", "cleaned", "done"):
         return None
     proposal = row.get("proposal") or {}
     artist, title = proposal.get("artist", ""), proposal.get("title", "")
@@ -905,7 +998,7 @@ def detect_duplicates(rows):
     groups = {}
     for i in range(len(rows)):
         groups.setdefault(find(i), []).append(i)
-    status_rank = {"certain": 3, "cleaned": 2, "uncertain": 1}
+    status_rank = {"certain": 3, "done": 3, "cleaned": 2, "uncertain": 1}
     summary = {"groups": 0, "delete_count": 0}
     for root, idxs in groups.items():
         if len(idxs) < 2:
@@ -1275,10 +1368,13 @@ def apply_rows(folder, rows, progress=None, stage=None, online=True):
                 _write_backup(folder, backup)
             cleaned = meta.get("via") == "تگ فعلی تمیز‌شده"
             cover = None
-            if meta.get("artwork_url") and not cleaned:
+            if online:
                 if stage:
                     stage("دانلود کاور آلبوم", row)
-                cover = fetch_cover(meta["artwork_url"], online=online)
+                cover = fetch_cover_with_fallback(
+                    Searcher(online=online), meta.get("artist", ""),
+                    meta.get("title", ""), meta.get("artwork_url", ""),
+                    online=online)
             if stage:
                 stage("پیدا کردن متن آهنگ", row)
             lyric_title, lyric_effect = split_effect(
@@ -1297,6 +1393,9 @@ def apply_rows(folder, rows, progress=None, stage=None, online=True):
                       else "نوشتن تگ روی فایل", row)
             _write_tags(path, fmt, meta, cover, lyrics,
                         clear_missing=cleaned)
+            if cover and not _extract_cover(path, fmt):
+                cover = None
+                result["errors"].append(f"{path.name}: کاور نوشته نشد")
             # تغییر نام خودکار: Artist - Title (فقط نام لاتین)
             new_name = plan_rename(row)
             if new_name and new_name != path.name:

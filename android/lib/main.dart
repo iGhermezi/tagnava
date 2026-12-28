@@ -35,6 +35,9 @@ Pal pal = Pal.dark;
 
 // ایمیل پشتیبانی؛ برای عوض‌کردنش فقط همین خط را تغییر بده.
 const SUPPORT_EMAIL = 'tagnava@muse.ai'; // ایمیل میوس پشتیبانی؛ وقتی آماده شد اینجا بگذار
+const CARD_NUMBER = '6219861992194471';
+const CARD_DISPLAY = '6219 8619 9219 4471';
+const CARD_NAME = 'متین زاهدی';
 const kRepoUrl = 'https://github.com/iGhermezi/tagnava';
 const kBg = Color(0xFF1D1216);
 const kBurgundy = Color(0xFF7A1F2B);
@@ -44,6 +47,7 @@ const kUncertain = Color(0xFFF0B35E);
 const kCleaned = Color(0xFF6CB2F5);
 const kUnknown = Color(0xFFFB7A93);
 const kMix = Color(0xFFA39E98);
+const kDone = Color(0xFF2DD4BF);
 
 const statusLabel = {
   'certain': 'قطعی',
@@ -51,6 +55,7 @@ const statusLabel = {
   'cleaned': 'تمیزکردن تگ',
   'unknown': 'ناشناخته',
   'mix-skip': 'ریمیکس/میکس',
+  'done': 'درست‌شده',
 };
 const statusColor = {
   'certain': kCertain,
@@ -58,6 +63,7 @@ const statusColor = {
   'cleaned': kCleaned,
   'unknown': kUnknown,
   'mix-skip': kMix,
+  'done': kDone,
 };
 
 String faNum(Object n) =>
@@ -499,7 +505,8 @@ class _HomePageState extends State<HomePage> {
     final groups = <String, List<SongRow>>{};
     for (final r in rows) {
       // نامطمئن/ناشناخته/ریمیکس با اسم حذف نمی‌شوند؛ فقط هش دقیق
-      if (r.status != 'certain' && r.status != 'cleaned') continue;
+      if (r.status != 'certain' && r.status != 'cleaned' &&
+          r.status != 'done') continue;
       final key = _dupKey(r);
       if (key != '|') groups.putIfAbsent(key, () => []).add(r);
     }
@@ -832,10 +839,112 @@ class _HomePageState extends State<HomePage> {
 
   Future<void> _openGitHub() => _openUrl(kRepoUrl);
 
-  Future<void> _openSupport() => SUPPORT_EMAIL.isEmpty
-      ? _openUrl('$kRepoUrl/issues')
-      : _openUrl(
-          'mailto:$SUPPORT_EMAIL?subject=${Uri.encodeComponent('پشتیبانی TagNava')}');
+  Future<void> _openSupport() async {
+    if (SUPPORT_EMAIL.isEmpty) {
+      await _openUrl('$kRepoUrl/issues');
+      return;
+    }
+    // اول ایمیل دیده و کپی می‌شود؛ mailto اگر برنامه‌ی ایمیل نباشد
+    // هیچ اتفاقی نمی‌افتد، پس فقط انتخاب دوم است.
+    await Clipboard.setData(const ClipboardData(text: SUPPORT_EMAIL));
+    if (!mounted) return;
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => Directionality(
+        textDirection: TextDirection.rtl,
+        child: AlertDialog(
+          backgroundColor: pal.card,
+          title: Text('پشتیبانی', style: TextStyle(color: pal.cream)),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const SelectableText(SUPPORT_EMAIL,
+                  textDirection: TextDirection.ltr,
+                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+              const SizedBox(height: 8),
+              Text('کپی شد',
+                  style: TextStyle(color: kCertain, fontSize: 13)),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('بستن'),
+            ),
+            TextButton(
+              onPressed: () async {
+                await Clipboard.setData(
+                    const ClipboardData(text: SUPPORT_EMAIL));
+                if (ctx.mounted) {
+                  ScaffoldMessenger.of(ctx).showSnackBar(
+                      const SnackBar(content: Text('کپی شد')));
+                }
+              },
+              child: const Text('کپی ایمیل'),
+            ),
+            FilledButton(
+              style: FilledButton.styleFrom(backgroundColor: kGold),
+              onPressed: () {
+                Navigator.pop(ctx);
+                _openUrl('mailto:$SUPPORT_EMAIL?subject='
+                    '${Uri.encodeComponent('پشتیبانی TagNava')}');
+              },
+              child: const Text('ارسال ایمیل'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+
+  Future<void> _openDonate() async {
+    var copied = false;
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => Directionality(
+        textDirection: TextDirection.rtl,
+        child: StatefulBuilder(
+          builder: (ctx, setState) => AlertDialog(
+            backgroundColor: pal.card,
+            title:
+                Text('حمایت از سازنده', style: TextStyle(color: pal.cream)),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const SelectableText(CARD_DISPLAY,
+                    textDirection: TextDirection.ltr,
+                    style:
+                        TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
+                const SizedBox(height: 8),
+                Text(CARD_NAME, style: TextStyle(color: pal.cream)),
+                if (copied) ...[
+                  const SizedBox(height: 8),
+                  Text('کپی شد',
+                      style: TextStyle(color: kCertain, fontSize: 13)),
+                ],
+              ],
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx),
+                child: const Text('بستن'),
+              ),
+              FilledButton(
+                style: FilledButton.styleFrom(backgroundColor: kGold),
+                onPressed: () async {
+                  await Clipboard.setData(
+                      const ClipboardData(text: CARD_NUMBER));
+                  setState(() => copied = true);
+                },
+                child: const Text('کپی شماره کارت'),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 
   Future<void> _openPrivacy() =>
       _openUrl('$kRepoUrl/blob/main/PRIVACY.md');
@@ -934,7 +1043,6 @@ class _HomePageState extends State<HomePage> {
             folders: folders,
             appVersion: appVersion,
             onRestore: folders.isEmpty ? null : restore,
-            onGitHub: _openGitHub,
             onlineSearch: onlineSearch,
             onOnlineSearchChanged: _setOnlineSearch,
           ),
@@ -1199,9 +1307,16 @@ class _HomePageState extends State<HomePage> {
         }
         final cleaned = meta.via == 'تگ فعلی تمیز‌شده';
         List<int>? cover;
-        if (onlineSearch && meta.artworkUrl.isNotEmpty && !cleaned) {
+        if (onlineSearch) {
           setState(() => currentStage = 'دانلود کاور آلبوم');
-          cover = await fetchCover(meta.artworkUrl);
+          // حتی برای تمیزکردن تگ هم کاور از iTunes گرفته می‌شود و اگر
+          // لینک اصلی (مثلاً Cover Art Archive) کاور نداشت، جایگزین هست.
+          final searcher = Searcher(
+              cacheFile: '${Directory.systemTemp.path}/tunetag_cache.json',
+              online: onlineSearch);
+          cover = await fetchCoverWithFallback(
+              searcher, meta.artist, meta.title, meta.artworkUrl);
+          searcher.saveCache();
         }
         setState(() => currentStage = 'پیدا کردن متن آهنگ');
         final (lyricTitle, lyricEffect) = splitEffect(meta.title);
@@ -1225,6 +1340,14 @@ class _HomePageState extends State<HomePage> {
           },
           cover: cover, lyrics: lyrics, clearMissing: cleaned,
         );
+        if (cover != null) {
+          // راستی‌آزمایی: کاور واقعاً داخل فایل نشست؟
+          final check = await readTags(row.path, row.format);
+          if (!check.hasCover) {
+            cover = null;
+            applyErrors.add('${row.file}: کاور نوشته نشد');
+          }
+        }
         // تغییر نام خودکار: Artist - Title (فقط نام لاتین)
         var renamed = false;
         final newName = planRename(row);
@@ -1565,13 +1688,19 @@ class _HomePageState extends State<HomePage> {
     );
   }
 
-  void _openTaste() {
+  Future<void> _openTaste() async {
+    // قوانین/سوییچ آنلاین رعایت می‌شود؛ نپذیرفتن یعنی فقط تگ فعلی.
+    final online = onlineSearch && await _ensureOnlineConsent();
+    if (!mounted) return;
     Navigator.push(
       context,
       MaterialPageRoute(
         builder: (_) => Directionality(
           textDirection: TextDirection.rtl,
-          child: TastePage(folders: folders, ensureStorage: _ensureStorage),
+          child: TastePage(
+              folders: List.of(folders),
+              ensureStorage: _ensureStorage,
+              online: online),
         ),
       ),
     );
@@ -1650,6 +1779,10 @@ class _HomePageState extends State<HomePage> {
             _drawerRow(Icons.privacy_tip_outlined, 'حریم خصوصی', () {
               Navigator.pop(context);
               _openPrivacy();
+            }),
+            _drawerRow(Icons.favorite_border, 'حمایت از سازنده', () {
+              Navigator.pop(context);
+              _openDonate();
             }),
             _drawerRow(Icons.code, 'GitHub', () {
               Navigator.pop(context);
@@ -1878,7 +2011,8 @@ class _HomePageState extends State<HomePage> {
   Widget _categoryChip(String status) {
     final total = _count(status);
     final sel = _selectedCount(status);
-    final applicable = status != 'unknown' && status != 'mix-skip';
+    final applicable =
+        status != 'unknown' && status != 'mix-skip' && status != 'done';
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
       decoration: BoxDecoration(
@@ -1962,7 +2096,7 @@ class _HomePageState extends State<HomePage> {
           child: Wrap(
             spacing: 8, runSpacing: 8,
             children: [
-              for (final s in ['certain', 'uncertain', 'cleaned', 'unknown', 'mix-skip'])
+              for (final s in ['certain', 'uncertain', 'cleaned', 'done', 'unknown', 'mix-skip'])
                 if (_count(s) > 0) _categoryChip(s),
             ],
           ),
@@ -2117,7 +2251,9 @@ class _HomePageState extends State<HomePage> {
 
   Widget _rowTile(SongRow row) {
     final applicable = row.proposal != null &&
-        row.status != 'unknown' && row.status != 'mix-skip';
+        row.status != 'unknown' &&
+        row.status != 'mix-skip' &&
+        row.status != 'done';
     final proposalText = row.proposal == null
         ? '—'
         : '${row.proposal!.artist} — ${row.proposal!.title}';
@@ -2466,7 +2602,6 @@ class SettingsPage extends StatefulWidget {
   final List<String> folders;
   final String appVersion;
   final VoidCallback? onRestore;
-  final VoidCallback onGitHub;
   final bool onlineSearch;
   final ValueChanged<bool> onOnlineSearchChanged;
   const SettingsPage({
@@ -2476,7 +2611,6 @@ class SettingsPage extends StatefulWidget {
     required this.folders,
     required this.appVersion,
     required this.onRestore,
-    required this.onGitHub,
     this.onlineSearch = true,
     this.onOnlineSearchChanged = _noop,
   });
@@ -2487,12 +2621,6 @@ class SettingsPage extends StatefulWidget {
 
 class _SettingsPageState extends State<SettingsPage> {
   late bool _online = widget.onlineSearch;
-  bool get light => widget.light;
-  ValueChanged<bool> get onLightChanged => widget.onLightChanged;
-  List<String> get folders => widget.folders;
-  String get appVersion => widget.appVersion;
-  VoidCallback? get onRestore => widget.onRestore;
-  VoidCallback get onGitHub => widget.onGitHub;
 
   Widget _section(String t) => ListTile(
         title: Text(t,
@@ -2501,6 +2629,7 @@ class _SettingsPageState extends State<SettingsPage> {
 
   @override
   Widget build(BuildContext context) {
+    // فقط بازگردانی از بکاپ و جستجوی آنلاین؛ بقیه در سایدبار هستند.
     return Scaffold(
       backgroundColor: pal.bg,
       appBar: AppBar(
@@ -2512,14 +2641,17 @@ class _SettingsPageState extends State<SettingsPage> {
       body: SafeArea(
         child: ListView(
           children: [
-            _section('ظاهر'),
-            SwitchListTile(
-              secondary: Icon(light ? Icons.light_mode : Icons.dark_mode,
-                  color: pal.cream),
-              title: Text('تم روشن', style: TextStyle(color: pal.cream)),
-              value: light,
-              activeColor: kGold,
-              onChanged: onLightChanged,
+            _section('ایمنی'),
+            ListTile(
+              leading: Icon(Icons.restore, color: pal.cream),
+              title: Text('بازگردانی از بکاپ',
+                  style: TextStyle(color: pal.cream)),
+              subtitle: Text(
+                  widget.folders.isEmpty
+                      ? 'اول پوشه‌ی آهنگ‌ها را انتخاب کن'
+                      : widget.folders.join('\n'),
+                  style: TextStyle(color: pal.muted, fontSize: 12)),
+              onTap: widget.onRestore,
             ),
             _section('حریم خصوصی'),
             SwitchListTile(
@@ -2537,29 +2669,6 @@ class _SettingsPageState extends State<SettingsPage> {
                 widget.onOnlineSearchChanged(v);
               },
             ),
-            _section('ایمنی'),
-            ListTile(
-              leading: Icon(Icons.restore, color: pal.cream),
-              title: Text('بازگردانی از بکاپ',
-                  style: TextStyle(color: pal.cream)),
-              subtitle: Text(
-                  folders.isEmpty
-                      ? 'اول پوشه‌ی آهنگ‌ها را انتخاب کن'
-                      : folders.join('\n'),
-                  style: TextStyle(color: pal.muted, fontSize: 12)),
-              onTap: onRestore,
-            ),
-            _section('درباره'),
-            ListTile(
-              leading: Icon(Icons.code, color: pal.cream),
-              title: Text('GitHub', style: TextStyle(color: pal.cream)),
-              onTap: onGitHub,
-            ),
-            ListTile(
-              leading: Icon(Icons.info_outline, color: pal.cream),
-              title: Text('نسخه ${_faDigits(appVersion)}',
-                  style: TextStyle(color: pal.cream)),
-            ),
           ],
         ),
       ),
@@ -2567,55 +2676,147 @@ class _SettingsPageState extends State<SettingsPage> {
   }
 }
 
-/// سلیقه‌ی من: فقط تگ فایل‌های پوشه‌های انتخاب‌شده، روی خود گوشی.
+/// سلیقه از نسخه‌ی اصلاح‌شده‌ی آهنگ‌ها حساب می‌شود، فقط در حافظه:
+/// هر آهنگ شناسایی می‌شود (آنلاین/کش) و اگر تطابق قطعی یا تمیزکردن
+/// تگ فعلی بود همان داده می‌آید؛ وگرنه تگ فعلی/اسم فایل. هیچ فایلی
+/// نوشته یا تغییر نام داده نمی‌شود.
+Future<List<TasteSong>> loadTasteSongs(List<String> folders,
+    {Searcher? searcher,
+    void Function(int done, int total)? onProgress}) async {
+  final files = <File>[
+    for (final dir in folders)
+      ...() {
+        try {
+          return Directory(dir).listSync().whereType<File>().where((f) =>
+              ['.mp3', '.m4a', '.flac']
+                  .any((e) => f.path.toLowerCase().endsWith(e)));
+        } catch (_) {
+          return <File>[];
+        }
+      }(),
+  ];
+  final songs = <TasteSong>[];
+  for (var i = 0; i < files.length; i++) {
+    final f = files[i];
+    final name = f.uri.pathSegments.last;
+    final ext = name.toLowerCase().split('.').last;
+    var format = ext;
+    var tag = TagData();
+    var error = '';
+    try {
+      final head = await f.openRead(0, 16).expand((e) => e).toList();
+      format = sniffFormat(head) ?? ext;
+      tag = await readTags(f.path, format);
+    } catch (e) {
+      error = '$e';
+    }
+    final info = FileInfo(
+      file: name, path: f.path, ext: ext, format: format,
+      duration: tag.duration, artist: tag.artist, title: tag.title,
+      album: tag.album, year: tag.year, genre: tag.genre,
+      track: tag.track, hasCover: tag.hasCover,
+      hasLyrics: tag.hasLyrics, misnamed: format != ext, error: error,
+    );
+    TasteSong? song;
+    if (searcher != null) {
+      try {
+        final row = await matchRow(info, searcher);
+        final p = row.proposal;
+        if ((row.status == 'certain' ||
+                row.status == 'cleaned' ||
+                row.status == 'done') &&
+            p != null) {
+          song = TasteSong(
+              artist: p.artist, title: p.title,
+              genre: p.genre, year: p.year);
+        }
+      } catch (_) {}
+    }
+    if (song == null) {
+      final (artist, title) = identity(name, info);
+      song = TasteSong(
+          artist: artist.isNotEmpty ? artist : (tag.artist ?? ''),
+          title: title.isNotEmpty ? title : (tag.title ?? ''),
+          genre: cleanGenre(tag.genre),
+          year: cleanYear(tag.year));
+    }
+    songs.add(song);
+    onProgress?.call(i + 1, files.length);
+  }
+  try {
+    searcher?.saveCache();
+  } catch (_) {}
+  return songs;
+}
+
 class TastePage extends StatefulWidget {
   final List<String> folders;
   final Future<bool> Function() ensureStorage;
+  final bool online;
   final List<TasteSong>? sample; // برای پیش‌نمایش/تست
   const TastePage({super.key, required this.folders,
-      required this.ensureStorage, this.sample});
+      required this.ensureStorage, this.online = false, this.sample});
   @override
   State<TastePage> createState() => _TastePageState();
 }
 
-class _TastePageState extends State<TastePage> {
+class _TastePageState extends State<TastePage>
+    with WidgetsBindingObserver {
   TasteStats? stats;
   bool loading = true;
+  int _done = 0;
+  int _total = 0;
+  int _generation = 0;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _load();
   }
 
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) _load();
+  }
+
   Future<void> _load() async {
+    final gen = ++_generation;
     if (widget.sample != null) {
       stats = computeTaste(widget.sample!);
       loading = false;
       return;
     }
-    final songs = <TasteSong>[];
-    if (widget.folders.isNotEmpty && await widget.ensureStorage()) {
-      for (final dir in widget.folders) {
-        try {
-          for (final f in Directory(dir).listSync().whereType<File>().where(
-              (f) => ['.mp3', '.m4a', '.flac']
-                  .any((e) => f.path.toLowerCase().endsWith(e)))) {
-            try {
-              final head =
-                  await f.openRead(0, 16).expand((e) => e).toList();
-              final format =
-                  sniffFormat(head) ?? f.path.split('.').last.toLowerCase();
-              final tag = await readTags(f.path, format);
-              songs.add(TasteSong(
-                  artist: tag.artist ?? '', title: tag.title ?? '',
-                  genre: tag.genre ?? '', year: tag.year ?? ''));
-            } catch (_) {}
-          }
-        } catch (_) {}
-      }
-    }
     if (mounted) {
+      setState(() {
+        stats = null; // آمار قبلی نشان داده نمی‌شود
+        loading = true;
+        _done = 0;
+        _total = 0;
+      });
+    }
+    var songs = <TasteSong>[];
+    if (widget.folders.isNotEmpty && await widget.ensureStorage()) {
+      final searcher = Searcher(
+          cacheFile: '${Directory.systemTemp.path}/tunetag_cache.json',
+          online: widget.online);
+      songs = await loadTasteSongs(widget.folders,
+          searcher: searcher, onProgress: (d, t) {
+        if (mounted && gen == _generation) {
+          setState(() {
+            _done = d;
+            _total = t;
+          });
+        }
+      });
+    }
+    if (mounted && gen == _generation) {
       setState(() {
         stats = computeTaste(songs);
         loading = false;
@@ -2681,7 +2882,21 @@ class _TastePageState extends State<TastePage> {
       ),
       body: SafeArea(
         child: loading
-            ? Center(child: CircularProgressIndicator(color: kGold))
+            ? Center(
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    CircularProgressIndicator(color: kGold),
+                    SizedBox(height: 16),
+                    Text(
+                        _total == 0
+                            ? 'در حال شناسایی آهنگ‌ها…'
+                            : 'در حال شناسایی آهنگ‌ها… '
+                                '${faNum(_done)} از ${faNum(_total)}',
+                        style: TextStyle(color: pal.cream)),
+                  ],
+                ),
+              )
             : (st == null || st.total == 0)
                 ? Center(
                     child: Padding(

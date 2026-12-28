@@ -864,6 +864,35 @@ Candidate _copyCandidate(Candidate c) => Candidate(
       scores: Map<String, double>.of(c.scores),
     );
 
+bool _fieldEq(String? existing, String proposal) =>
+    proposal.isEmpty || norm(existing) == norm(proposal);
+
+bool _yearEq(String? existing, String proposal) =>
+    proposal.isEmpty || cleanYear(existing) == cleanYear(proposal);
+
+bool _trackEq(String? existing, String proposal) {
+  if (proposal.isEmpty) return true;
+  int? lead(String? s) =>
+      int.tryParse(RegExp(r'(\d+)').firstMatch(s ?? '')?.group(1) ?? '');
+  return lead(existing) == lead(proposal);
+}
+
+/// تگ فعلی فایل همین پیشنهاد است؟ (بعد از اعمال، اسکن دوباره نباید
+/// همان آهنگ را قطعی/نامطمئن/تمیزکردن نشان دهد.)
+bool tagsMatchProposal(FileInfo info, Candidate c) =>
+    norm(info.artist) == norm(c.artist) &&
+    norm(info.title) == norm(c.title) &&
+    _fieldEq(info.album, c.album) &&
+    _fieldEq(info.genre, c.genre) &&
+    _yearEq(info.year, c.year) &&
+    _trackEq(info.track, c.track);
+
+/// «درست‌شده»: تگ‌ها همان پیشنهادند و کاور هم هست (یا منبعی برای
+/// کاور نیست). اگر کاور نیست ولی منبعش هست، درست‌شده نیست تا اعمال
+/// بعدی کاور را بیاورد.
+bool isAlreadyDone(FileInfo info, Candidate c) =>
+    tagsMatchProposal(info, c) && (info.hasCover || c.artworkUrl.isEmpty);
+
 /// برای یک فایل نتیجه می‌سازد: وضعیت + پیشنهاد + گزینه‌ها.
 Future<SongRow> matchRow(FileInfo info, Searcher searcher) async {
   final (artist, title) = identity(info.file, info);
@@ -980,12 +1009,25 @@ Future<SongRow> matchRow(FileInfo info, Searcher searcher) async {
       year: best.year.isEmpty ? cleanYear(info.year) : null,
       album: cleanedAlbum.isNotEmpty ? cleanedAlbum : best.album,
     );
-    row.status = 'certain';
     row.proposal = cand;
-    row.note = 'تطابق قطعی از ${cand.via} (اسم و مدت توافق دارند)';
+    if (isAlreadyDone(info, cand)) {
+      row.status = 'done';
+      row.note = 'از قبل درست است؛ تغییری لازم نیست';
+    } else {
+      row.status = 'certain';
+      row.note = 'تطابق قطعی از ${cand.via} (اسم و مدت توافق دارند)';
+    }
     return row;
   }
   if (sorted.isNotEmpty) {
+    // اگر کاربر قبلاً یکی از گزینه‌ها را اعمال کرده، تگ فعلی همان است.
+    final applied = sorted.where((c) => isAlreadyDone(info, c)).firstOrNull;
+    if (applied != null) {
+      row.status = 'done';
+      row.proposal = _copyCandidate(applied);
+      row.note = 'از قبل درست است؛ تغییری لازم نیست';
+      return row;
+    }
     row.status = 'uncertain';
     row.proposal = _copyCandidate(sorted[0]);
     if (effect.isNotEmpty && !effectRe.hasMatch(row.proposal!.title)) {
@@ -1010,7 +1052,15 @@ Future<SongRow> matchRow(FileInfo info, Searcher searcher) async {
       duration: duration,
       via: 'تگ فعلی تمیز\u200Cشده',
     );
-    row.note = 'منبع رسمی پیدا نشد؛ فقط واترمارک تگ فعلی پاک می\u200Cشود';
+    if (tagsMatchProposal(info, row.proposal!) &&
+        !isSiteish(info.artist) &&
+        !isSiteish(info.title) &&
+        !isSiteish(info.album)) {
+      row.status = 'done';
+      row.note = 'از قبل درست است؛ تغییری لازم نیست';
+    } else {
+      row.note = 'منبع رسمی پیدا نشد؛ فقط واترمارک تگ فعلی پاک می\u200Cشود';
+    }
     return row;
   }
   row.note = 'شناسایی نشد';
@@ -1071,6 +1121,23 @@ Future<String?> fetchLyrics(String artist, String title, double duration,
     return null;
   }
   return isRealLyrics(lyrics) ? lyrics : null;
+}
+
+/// کاور با جایگزین: اول لینک اصلی، اگر نشد (مثلاً Cover Art Archive
+/// کاور ندارد) از iTunes با همان خواننده+اسم، فقط با شباهت بالا.
+Future<List<int>?> fetchCoverWithFallback(
+    Searcher searcher, String artist, String title, String primaryUrl) async {
+  final primary = await fetchCover(primaryUrl);
+  if (primary != null) return primary;
+  if (!searcher.online) return null;
+  for (final c in await searcher.itunesCandidates(artist, title)) {
+    if (c.artworkUrl.isEmpty || c.artworkUrl == primaryUrl) continue;
+    if (sim(artist, c.artist) >= 0.85 && sim(title, c.title) >= 0.90) {
+      final cover = await fetchCover(c.artworkUrl);
+      if (cover != null) return cover;
+    }
+  }
+  return null;
 }
 
 Future<List<int>?> fetchCover(String url) async {

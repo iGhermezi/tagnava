@@ -30,25 +30,138 @@ import urllib.request
 from pathlib import Path
 
 from PySide6.QtCore import (QEasingCurve, QObject, QPoint, QPointF,
-                            QPropertyAnimation, Property, QRectF, QSettings,
+                            QPropertyAnimation, Property, QRect, QRectF, QSettings, QSize,
                             Qt, QThread, QTimer, QUrl, Signal)
 from PySide6.QtGui import (QBrush, QColor, QDesktopServices, QFont,
                            QFontDatabase, QFontMetrics,
                            QIcon, QImage, QLinearGradient, QPainter, QPainterPath,
                            QPen, QPixmap, QRadialGradient)
 from PySide6.QtWidgets import (
-    QApplication, QCheckBox, QComboBox, QFileDialog, QFrame,
-    QGraphicsOpacityEffect, QHBoxLayout,
+    QApplication, QCheckBox, QComboBox, QDialog, QFileDialog, QFrame,
+    QGraphicsOpacityEffect, QHBoxLayout, QLayout,
     QHeaderView, QLabel, QLineEdit, QListWidget, QListWidgetItem,
     QMainWindow, QMessageBox, QProgressBar,
-    QPushButton, QScrollArea, QStackedWidget, QTableWidget,
+    QPushButton, QScrollArea, QSizePolicy, QStackedWidget, QTableWidget,
     QTableWidgetItem,
     QVBoxLayout, QWidget,
 )
 
 import engine
 
+try:
+    from shiboken6 import isValid as _qt_is_valid
+except Exception:  # pragma: no cover
+    def _qt_is_valid(obj):
+        return obj is not None
+
+
+def _worker_running(worker):
+    """True only for a live QThread; a deleteLater-ed worker's Python
+    wrapper survives but touching it raises RuntimeError."""
+    try:
+        return worker is not None and _qt_is_valid(worker) \
+            and worker.isRunning()
+    except RuntimeError:
+        return False
+
 BASE = Path(__file__).resolve().parent
+
+
+class FlowLayout(QLayout):
+    """چیدمان جریانی: چیپ‌ها در عرض کم به ردیف بعد می‌روند و بریده نمی‌شوند."""
+
+    def __init__(self, parent=None, spacing=8):
+        super().__init__(parent)
+        self._items = []
+        self._spacing = spacing
+        self.setContentsMargins(0, 0, 0, 0)
+
+    def addItem(self, item):
+        self._items.append(item)
+
+    def count(self):
+        return len(self._items)
+
+    def itemAt(self, index):
+        return self._items[index] if 0 <= index < len(self._items) else None
+
+    def takeAt(self, index):
+        return self._items.pop(index) if 0 <= index < len(self._items) else None
+
+    def expandingDirections(self):
+        return Qt.Orientations(0)
+
+    def hasHeightForWidth(self):
+        return True
+
+    def heightForWidth(self, width):
+        return self._do_layout(QRect(0, 0, width, 0), test=True)
+
+    def setGeometry(self, rect):
+        super().setGeometry(rect)
+        self._do_layout(rect, test=False)
+
+    def sizeHint(self):
+        w = self.geometry().width()
+        if w <= 0 and self.parentWidget() is not None:
+            w = self.parentWidget().width()
+        return QSize(0, self.heightForWidth(w) if w > 0 else 40)
+
+    def minimumSize(self):
+        size = QSize()
+        for item in self._items:
+            size = size.expandedTo(item.minimumSize())
+        m = self.contentsMargins()
+        return size + QSize(m.left() + m.right(), m.top() + m.bottom())
+
+    def _do_layout(self, rect, test):
+        rtl = self.parentWidget() is not None and \
+            self.parentWidget().layoutDirection() == Qt.RightToLeft
+        x = rect.right() if rtl else rect.left()
+        y = rect.top()
+        line_h = 0
+        for item in self._items:
+            w = item.sizeHint().width()
+            h = item.sizeHint().height()
+            if rtl:
+                if x - w < rect.left() and line_h:
+                    x = rect.right()
+                    y += line_h + self._spacing
+                    line_h = 0
+                if not test:
+                    item.setGeometry(QRect(x - w, y, w, h))
+                x -= w + self._spacing
+            else:
+                if x + w > rect.right() and line_h:
+                    x = rect.left()
+                    y += line_h + self._spacing
+                    line_h = 0
+                if not test:
+                    item.setGeometry(QRect(x, y, w, h))
+                x += w + self._spacing
+            line_h = max(line_h, h)
+        return y + line_h - rect.top()
+
+
+class ElidedLabel(QLabel):
+    """برچسب تک‌خطی با … وقتی جا کم است؛ متن کامل در تول‌تیپ می‌ماند."""
+
+    def __init__(self, text, parent=None):
+        super().__init__(text, parent)
+        self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Preferred)
+        self._full = text
+        self.setToolTip(text)
+        self.setMinimumWidth(40)
+        self.setLayoutDirection(Qt.LeftToRight)
+
+    def paintEvent(self, event):
+        painter = QPainter(self)
+        painter.setLayoutDirection(Qt.LeftToRight)
+        metrics = QFontMetrics(self.font())
+        elided = metrics.elidedText(self._full, Qt.ElideRight, self.width())
+        painter.setPen(QColor(text_color()))
+        painter.drawText(self.rect(), Qt.AlignLeft | Qt.AlignVCenter, elided)
+
 
 
 def resource_dir():
@@ -100,11 +213,12 @@ def load_fonts():
 
 
 LABELS = {"certain": "قطعی", "uncertain": "نامطمئن", "cleaned": "تمیزکردن تگ",
-          "unknown": "ناشناخته", "mix-skip": "ریمیکس/میکس"}
+          "done": "درست‌شده", "unknown": "ناشناخته", "mix-skip": "ریمیکس/میکس"}
 # رنگ‌های ملایم و هماهنگ با تم شرابی/طلایی: زمردی، کهربایی، آسمانی، رزی، خاکستری
 STATUS_COLORS = {"certain": "#3ecf8e", "uncertain": "#f0b35e",
                  "cleaned": "#6cb2f5", "unknown": "#fb7a93",
-                 "mix-skip": "#a39e98", "duplicate": "#c084fc"}
+                 "done": "#2dd4bf", "mix-skip": "#a39e98",
+                 "duplicate": "#c084fc"}
 PILL_LABELS = {**LABELS, "duplicate": "تکراری"}
 
 # پالت: زغال عمیق + شرابی + طلایی
@@ -114,9 +228,12 @@ LINE = "rgba(255,255,255,0.16)"
 GOLD = "#e8b34b"
 CREAM = "#f7ead2"
 MUTED = "#b8a6a0"
-APP_VERSION = "1.3.0"
+APP_VERSION = "1.3.1"
 REPO_URL = "https://github.com/iGhermezi/tagnava"
 SUPPORT_EMAIL = "tagnava@muse.ai"
+CARD_NUMBER = "6219861992194471"
+CARD_DISPLAY = "6219 8619 9219 4471"
+CARD_NAME = "متین زاهدی"
 
 STYLE = f"""
 QWidget {{ color: #f5efe9;
@@ -137,7 +254,7 @@ QLabel#navItemActive {{ color: {CREAM}; font-size: 14px; font-weight: bold;
         stop:0 rgba(150,36,54,0.85), stop:1 rgba(94,18,32,0.85));
     border: 1px solid rgba(255,205,150,0.28); }}
 QLabel#statNum {{ font-size: 26px; font-weight: 800; }}
-QLabel#statLab {{ color: {MUTED}; font-size: 13px; font-weight: 500; }}
+QLabel#statLab {{ color: {MUTED}; font-size: 12.5px; font-weight: 500; }}
 QLabel#heroTitle {{ font-size: 37px; font-weight: 800; color: #fff7e8; }}
 QLabel#heroSub {{ color: #c9ada2; font-size: 13px; }}
 QPushButton#githubBtn {{ color: #cbb8b0; font-size: 13.5px; font-weight: 600;
@@ -217,6 +334,10 @@ QScrollBar::handle:horizontal {{ background: rgba(255,255,255,0.16);
     border-radius: 5px; }}
 QScrollBar::add-line:horizontal, QScrollBar::sub-line:horizontal {{ width: 0; }}
 QMessageBox {{ background: #1d1216; }}
+QDialog {{ background: #1d1216; }}
+QLabel#settingsSection {{ color: {GOLD}; font-size: 13px; font-weight: 800; }}
+QLabel#supportEmail {{ color: #fff7e8; font-size: 16px; font-weight: 700; }}
+QLabel#supportCopied {{ color: #3ecf8e; font-size: 13px; font-weight: 700; }}
 QToolTip {{ background: #241419; color: #f5efe9;
             border: 1px solid rgba(232,179,75,0.4); padding: 6px 10px;
             border-radius: 8px; }}
@@ -982,9 +1103,15 @@ class CoverWorker(QThread):
         self.generation = generation
         self.tasks = tasks
         self.cache = cache
+        self._cancelled = False
+
+    def cancel(self):
+        self._cancelled = True
 
     def run(self):
         for row, url, path, fmt in self.tasks:
+            if self._cancelled:
+                return
             data = self._fetch(url) if url else None
             if not data and path:
                 try:
@@ -1026,6 +1153,10 @@ class ScanWorker(QThread):
         self.folder = self.folders[0] if self.folders else ""
         self.resume_rows = list(resume_rows or [])
         self.duplicates = duplicates
+        self._cancelled = False
+
+    def cancel(self):
+        self._cancelled = True
 
     def _checkpoint(self, rows, phase="scan"):
         try:
@@ -1045,6 +1176,10 @@ class ScanWorker(QThread):
             searcher = engine.Searcher(BASE / "search_cache.json",
                                        online=self.online)
             for info in infos:
+                if self._cancelled:
+                    self._checkpoint(rows)
+                    searcher.save_cache()
+                    return
                 if info.get("path") in done_paths or \
                         (not info.get("path")
                          and info["file"] in done_files):
@@ -1235,6 +1370,8 @@ class GearButton(QWidget):
         super().__init__(parent)
         self.setFixedSize(size, size)
         self.setCursor(Qt.PointingHandCursor)
+        self.setMouseTracking(True)
+        self._hover = False
         self._angle = 0.0
         self._anim = QPropertyAnimation(self, b"angle", self)
         self._anim.setDuration(600)
@@ -1249,28 +1386,53 @@ class GearButton(QWidget):
 
     angle = Property(float, _get_angle, _set_angle)
 
-    def spin(self):
+    def set_open(self, is_open):
+        """باز: نیم‌دور جلو؛ بسته: همان مسیر برگشت. کلیک تند انیمیشن
+        قبلی را از زاویه‌ی فعلی به سمت هدف جدید برمی‌گرداند، پس زاویه
+        انباشته نمی‌شود و جهت چرخش همیشه با باز/بسته عوض می‌شود."""
+        target = 0.0 if is_open else 180.0
         self._anim.stop()
+        distance = abs(target - self._angle)
+        if distance < 0.5:
+            self._set_angle(target)
+            return
+        self._anim.setDuration(max(90, int(600 * distance / 180)))
         self._anim.setStartValue(self._angle)
-        self._anim.setEndValue(self._angle + 180)
+        self._anim.setEndValue(target)
         self._anim.start()
 
     def mousePressEvent(self, event):
-        self.spin()
         self.clicked.emit()
 
+    def enterEvent(self, event):
+        self._hover = True
+        self.update()
+        super().enterEvent(event)
+
+    def leaveEvent(self, event):
+        self._hover = False
+        self.update()
+        super().leaveEvent(event)
+
     def paintEvent(self, _event):
+        # سه خط با QPainter کشیده می‌شود، نه گلیف ☰؛ گلیف فونت ضخیم و تار بود
         p = QPainter(self)
         p.setRenderHint(QPainter.Antialiasing)
-        p.translate(self.width() / 2, self.height() / 2)
+        w, h = self.width(), self.height()
+        if self._hover:
+            p.setPen(Qt.NoPen)
+            p.setBrush(QColor(122, 31, 43, 28) if LIGHT
+                       else QColor(255, 255, 255, 22))
+            p.drawRoundedRect(QRectF(2, 2, w - 4, h - 4), 10, 10)
+        p.translate(w / 2, h / 2)
         p.rotate(self._angle)
-        font = QFont()
-        font.setPixelSize(int(self.height() * 0.72))
-        p.setFont(font)
-        p.setPen(QColor(muted_color()))
-        p.drawText(QRectF(-self.width() / 2, -self.height() / 2,
-                          self.width(), self.height()),
-                   Qt.AlignCenter, "☰")
+        line_w, line_h, gap = 20.0, 2.6, 5.2
+        p.setPen(Qt.NoPen)
+        p.setBrush(QColor(text_color()))
+        for i in (-1, 0, 1):
+            y = i * (line_h + gap) - line_h / 2
+            p.drawRoundedRect(QRectF(-line_w / 2, y, line_w, line_h),
+                              line_h / 2, line_h / 2)
         p.end()
 
 
@@ -1285,7 +1447,7 @@ def _drawer_row_layout(icon, text):
     icon_lab.setAlignment(Qt.AlignCenter)
     text_lab = QLabel(text)
     text_lab.setObjectName("drawerRowText")
-    text_lab.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
+    text_lab.setAlignment(Qt.AlignRight | Qt.AlignAbsolute | Qt.AlignVCenter)
     for lab in (icon_lab, text_lab):
         lab.setAttribute(Qt.WA_TransparentForMouseEvents)
     lay.addWidget(icon_lab)
@@ -1299,9 +1461,41 @@ def make_drawer_row(icon, text, fn):
     btn.setObjectName("drawerRow")
     btn.setLayoutDirection(Qt.RightToLeft)
     btn.setCursor(Qt.PointingHandCursor)
+    btn.setFixedHeight(46)
     btn.setLayout(_drawer_row_layout(icon, text))
     btn.clicked.connect(fn)
     return btn
+
+
+class ClickableFrame(QFrame):
+    """قاب کلیک‌پذیر: کلیک روی هر جای ردیف/چیپ، سوییچش را عوض می‌کند."""
+
+    def __init__(self, check=None, parent=None):
+        super().__init__(parent)
+        self._check = check
+        if check is not None:
+            self.setCursor(Qt.PointingHandCursor)
+
+    def mousePressEvent(self, event):
+        if event.button() == Qt.LeftButton and self._check is not None \
+                and self._check.isEnabled():
+            self._check.click()
+            event.accept()
+            return
+        super().mousePressEvent(event)
+
+
+def make_toggle_row(icon, text, check):
+    """ردیف سوییچ با ارتفاع ثابت؛ کل ردیف (متن و آیکون هم) کلیک‌پذیر است."""
+    wrap = ClickableFrame(check)
+    wrap.setLayoutDirection(Qt.RightToLeft)
+    wrap.setFixedHeight(46)
+    lay = _drawer_row_layout(icon, text)
+    lay.setContentsMargins(14, 0, 14, 0)
+    check.setCursor(Qt.PointingHandCursor)
+    lay.addWidget(check)
+    wrap.setLayout(lay)
+    return wrap
 
 
 class SettingsPanel(QFrame):
@@ -1311,7 +1505,13 @@ class SettingsPanel(QFrame):
         super().__init__(parent)
         self.setObjectName("settingsPanel")
         self._cb = callbacks
-        self.setFixedWidth(300)
+        self._open = True
+        self._full_width = 252
+        self.setMinimumWidth(0)
+        self.setMaximumWidth(self._full_width)
+        self._slide = QPropertyAnimation(self, b"maximumWidth", self)
+        self._slide.setEasingCurve(QEasingCurve.OutCubic)
+        self._slide.finished.connect(self._slide_finished)
         outer = QVBoxLayout(self)
         outer.setContentsMargins(0, 0, 0, 0)
         scroll = QScrollArea()
@@ -1321,14 +1521,14 @@ class SettingsPanel(QFrame):
         inner = QWidget()
         scroll.setWidget(inner)
         box = QVBoxLayout(inner)
-        box.setContentsMargins(22, 26, 22, 24)
+        box.setContentsMargins(16, 22, 16, 20)
         box.setSpacing(4)
 
         icon_path = resource_dir() / "icon.png"
         if icon_path.exists():
             pic = QLabel()
             pic.setAlignment(Qt.AlignCenter)
-            pic.setPixmap(rounded_icon_pixmap(96, 28))
+            pic.setPixmap(rounded_icon_pixmap(80, 24))
             box.addWidget(pic)
             box.addSpacing(18)
 
@@ -1339,14 +1539,10 @@ class SettingsPanel(QFrame):
 
         row("♥", "سلیقه‌ی من", "taste")
         row("↺", "بازگردانی از بکاپ", "restore")
-        theme_row = _drawer_row_layout("☀", "تم روشن")
-        theme_row.setContentsMargins(14, 10, 14, 10)
         self.theme_check = QCheckBox()
-        self.theme_check.setCursor(Qt.PointingHandCursor)
         self.theme_check.toggled.connect(
             lambda v: self._cb["theme"](v))
-        theme_row.addWidget(self.theme_check)
-        box.addLayout(theme_row)
+        box.addWidget(make_toggle_row("☀", "تم روشن", self.theme_check))
         row("⚙", "تنظیمات", "settings")
 
         divider = QFrame()
@@ -1361,6 +1557,7 @@ class SettingsPanel(QFrame):
         row("✉", "پشتیبانی", "support")
         row("⤴", "اشتراک‌گذاری برنامه", "share")
         row("🛡", "حریم خصوصی", "privacy")
+        row("♡", "حمایت از سازنده", "donate")
         box.addWidget(make_drawer_row(
             "⎇", "GitHub", lambda: self._cb["github"]()))
         self._version = QWidget()
@@ -1374,8 +1571,29 @@ class SettingsPanel(QFrame):
         self.set_theme(LIGHT)
 
     def toggle(self):
-        """سایدبار ثابت است؛ سه‌خط آن را پنهان/آشکار می‌کند."""
-        self.setVisible(not self.isVisible())
+        """سایدبار ثابت است؛ سه‌خط آن را با لغزش پنهان/آشکار می‌کند.
+        کلیک تند: انیمیشن قبلی از عرض فعلی به سمت هدف جدید برمی‌گردد."""
+        self._open = not self._open
+        target = self._full_width if self._open else 0
+        self._slide.stop()
+        current = self.maximumWidth()
+        if self._open:
+            self.setVisible(True)
+        distance = abs(target - current)
+        if distance < 2:
+            self.setMaximumWidth(target)
+            self.setVisible(self._open)
+            return self._open
+        self._slide.setDuration(
+            max(90, int(320 * distance / self._full_width)))
+        self._slide.setStartValue(current)
+        self._slide.setEndValue(target)
+        self._slide.start()
+        return self._open
+
+    def _slide_finished(self):
+        if not self._open:
+            self.setVisible(False)
 
     def set_theme(self, light):
         self.setStyleSheet(
@@ -1393,14 +1611,30 @@ class SettingsPanel(QFrame):
 
 class TasteWorker(QThread):
     done = Signal(dict)
+    progress = Signal(int, int)
 
-    def __init__(self, folders):
+    def __init__(self, folders, online):
         super().__init__()
         self.folders = list(folders)
+        self.online = online
+        self._cancelled = False
+
+    def cancel(self):
+        self._cancelled = True
+
+    def _progress(self, done, total):
+        if self._cancelled:
+            raise InterruptedError
+        self.progress.emit(done, total)
 
     def run(self):
         try:
-            songs = engine.read_taste_songs(self.folders)
+            # شناسایی فقط در حافظه؛ فایل‌ها دست نمی‌خورند.
+            searcher = engine.Searcher(BASE / "search_cache.json",
+                                       online=self.online)
+            songs = engine.read_taste_songs(
+                self.folders, searcher=searcher,
+                progress=self._progress)
         except Exception:
             songs = []
         self.done.emit(engine.compute_taste(songs))
@@ -1447,8 +1681,8 @@ class MainWindow(QMainWindow):
     def __init__(self):
         super().__init__()
         self.setWindowTitle("TagNava")
-        self.resize(1320, 820)
-        self.setMinimumSize(1080, 680)
+        self.resize(1280, 800)
+        self.setMinimumSize(960, 640)
         icon = app_icon()
         if icon is not None:
             self.setWindowIcon(icon)
@@ -1456,6 +1690,7 @@ class MainWindow(QMainWindow):
         self.rows = []
         self.worker = None
         self.cover_worker = None
+        self._threads = set()  # مرجع همه‌ی نخ‌های زنده تا پایانشان
         self.cover_cache = {}
         self.tile_labels = {}
         self.render_gen = 0
@@ -1463,6 +1698,8 @@ class MainWindow(QMainWindow):
         self.cat_toggles = {}   # چک‌باکس انتخاب گروهی هر دسته
         self.row_checks = []    # چک‌باکس هر ردیف جدول (یا None)
         self.apply_worker = None
+        self._taste_worker = None
+        self._update_worker = None
         self.apply_queue = []       # ردیف‌های در حال اعمال
         self.queue_widgets = []     # ویجت هر ردیف صف
         self.apply_done_count = 0
@@ -1488,22 +1725,21 @@ class MainWindow(QMainWindow):
             "theme": lambda v: self.apply_theme(v, save=True),
             "settings": self._open_settings,
             "update": self._check_update,
-            "support": lambda: QDesktopServices.openUrl(QUrl(
-                f"mailto:{SUPPORT_EMAIL}?subject="
-                + urllib.parse.quote("پشتیبانی TagNava"))),
+            "support": self._open_support,
             "share": self._share_app,
             "privacy": lambda: QDesktopServices.openUrl(
                 QUrl(f"{REPO_URL}/blob/main/PRIVACY.md")),
+            "donate": self._open_donate,
             "github": lambda: QDesktopServices.openUrl(QUrl(REPO_URL)),
         })
         layout.addWidget(self.settings_panel)
         layout.addWidget(self._main(), 1)
-        # سه‌خط چسبیده به گوشه‌ی بالا؛ سایدبار ثابت را پنهان/آشکار می‌کند
+        # سه‌خط چسبیده به گوشه‌ی بالای سمت سایدبار (راست در RTL)؛
+        # سایدبار ثابت را پنهان/آشکار می‌کند و هنگام پنهان‌بودن هم
+        # همان گوشه می‌ماند تا دوباره بازش کند.
         self.gear_btn = GearButton(44, root)
-        self.gear_btn.move(0, 0)
-        self.gear_btn.raise_()
-        self.gear_btn.clicked.connect(
-            lambda: self.settings_panel.toggle())
+        self._place_hamburger()
+        self.gear_btn.clicked.connect(self._toggle_sidebar)
         saved = QSettings("iGhermezi", "TagNava").value(
             "theme/light", False, type=bool)
         if saved:
@@ -1545,11 +1781,85 @@ class MainWindow(QMainWindow):
     def showEvent(self, event):
         super().showEvent(event)
         AnimationClock.instance().start()
+        self._place_hamburger()
+        self._apply_responsive()
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        self._place_hamburger()
+        self._apply_responsive()
+
+    def _place_hamburger(self):
+        """سه‌خط همیشه گوشه‌ی بالای راست (سمت سایدبار) می‌ماند."""
+        if hasattr(self, "gear_btn"):
+            self.gear_btn.move(
+                max(0, self._root.width() - self.gear_btn.width()), 0)
+            self.gear_btn.raise_()
+
+    def _toggle_sidebar(self):
+        is_open = self.settings_panel.toggle()
+        self.gear_btn.set_open(is_open)
+        self._place_hamburger()
+
+    def _apply_responsive(self):
+        """عرض کم: حاشیه و تیتر کوچک‌تر، ستون‌های جدول متناسب با جا."""
+        w = self.width()
+        if hasattr(self, "_main_box"):
+            m = 16 if w < 1150 else 28
+            self._main_box.setContentsMargins(m, 20, m, 18)
+            self._main_box.setSpacing(12 if w < 1150 else 18)
+        if hasattr(self, "hero_title"):
+            size = 23 if w < 1100 else 28 if w < 1400 else 34
+            self.hero_title.setStyleSheet(
+                f"font-size: {size}px; font-weight: 800;")
+        if hasattr(self, "hero_eq"):
+            self.hero_eq.setVisible(w >= 1150)
+        if hasattr(self, "_stats_layout"):
+            self._stats_layout.invalidate()
+            self.hero_card.updateGeometry()
+        if hasattr(self, "table"):
+            avail = self.table.viewport().width()
+            if avail > 300:
+                rest = avail - 44 - 128
+                self.table.setColumnWidth(1, int(rest * 0.36))
+                self.table.setColumnWidth(3, int(rest * 0.30))
+                self.table.setColumnWidth(
+                    4, rest - int(rest * 0.36) - int(rest * 0.30))
 
     def hideEvent(self, event):
         # پنجره پنهان = انیمیشن‌ها می‌خوابند تا CPU بی‌خودی مصرف نشود
         AnimationClock.instance().pause()
         super().hideEvent(event)
+
+    def _start(self, worker):
+        """نخ را نگه می‌دارد تا تمام شود؛ جایگزینی مرجع قبلی آن را
+        وسط کار نابود نمی‌کند (QThread: Destroyed while running)."""
+        self._threads.add(worker)
+
+        def _cleanup(w=worker):
+            self._threads.discard(w)
+            for attr in ("worker", "cover_worker", "apply_worker",
+                         "_taste_worker", "_update_worker"):
+                if getattr(self, attr, None) is w:
+                    setattr(self, attr, None)
+            w.deleteLater()
+
+        worker.finished.connect(_cleanup)
+        worker.start()
+        return worker
+
+    def closeEvent(self, event):
+        # بستن پنجره وسط اسکن/اعمال/سلیقه: اول لغو تعاونی، بعد صبر
+        # تا نخ‌ها واقعاً تمام شوند؛ فایل نیمه‌کاره نمی‌ماند.
+        for worker in list(self._threads):
+            cancel = getattr(worker, "cancel", None)
+            if cancel is not None:
+                cancel()
+        for worker in list(self._threads):
+            if _worker_running(worker):
+                worker.wait()
+        self._threads.clear()
+        super().closeEvent(event)
 
     def _show_page(self, page):
         """تعویض صفحه با محو نرم، به‌جای پرش ناگهانی."""
@@ -1562,6 +1872,7 @@ class MainWindow(QMainWindow):
     def _main(self):
         wrap = QWidget()
         box = QVBoxLayout(wrap)
+        self._main_box = box
         box.setContentsMargins(28, 26, 28, 22)
         box.setSpacing(18)
         self.hero_card = self._hero()
@@ -1668,7 +1979,7 @@ class MainWindow(QMainWindow):
         self.sum_group_frames["duplicates"].setVisible(dup_on)
         self.dup_count_label.setText(
             fa_num(dup_delete) if self.rows and dup_on else "—")
-        if not self.apply_worker or not self.apply_worker.isRunning():
+        if not _worker_running(self.apply_worker):
             self.apply_btn.setEnabled(bool(selected) or bool(dup_delete))
         self._refresh_categories()
 
@@ -1693,11 +2004,10 @@ class MainWindow(QMainWindow):
 
     def _refresh_categories(self):
         """شمارش انتخاب‌شده/کل و حالت تیک هر دسته را با جدول همگام می‌کند."""
-        applying = bool(self.apply_worker
-                        and self.apply_worker.isRunning())
+        applying = _worker_running(self.apply_worker)
         for status, num in self.stat_labels.items():
             total = sum(1 for r in self.rows if r["status"] == status)
-            if status in ("unknown", "mix-skip"):
+            if status in ("unknown", "mix-skip", "done"):
                 num.setText(fa_num(total) if self.rows else "—")
                 continue
             idxs = self._category_rows(status)
@@ -1721,12 +2031,13 @@ class MainWindow(QMainWindow):
     def _hero(self):
         card = PanelFrame(radius=20)
         box = QVBoxLayout(card)
-        box.setContentsMargins(28, 18, 28, 18)
+        box.setContentsMargins(22, 16, 22, 16)
         box.setSpacing(6)
         title_row = QHBoxLayout()
         title_row.setSpacing(16)
         title = QLabel("تگ، کاور و متن آهنگ‌ها را مرتب کن")
         title.setObjectName("heroTitle")
+        self.hero_title = title
         title_row.addWidget(title)
         title_row.addStretch(1)
         self.hero_eq = EqualizerWidget(58, 32)
@@ -1735,6 +2046,7 @@ class MainWindow(QMainWindow):
         sub = QLabel("پوشه‌ی آهنگ‌ها را انتخاب کن؛ اسم، کاور و متن رسمی هر "
                      "آهنگ پیدا و روی فایل نوشته می‌شود.")
         sub.setObjectName("heroSub")
+        self.hero_sub = sub
         box.addWidget(sub)
         box.addSpacing(6)
 
@@ -1770,52 +2082,62 @@ class MainWindow(QMainWindow):
 
     def _stats_bar(self):
         """شمارش دسته‌ها روی صفحه‌ی اصلی، زیر خط پیشرفت اسکن؛ زنده به‌روز می‌شود."""
-        row = QHBoxLayout()
-        row.setSpacing(10)
+        row = FlowLayout(spacing=8)
+        self._stats_layout = row
         for status, label in LABELS.items():
-            chip = QFrame()
+            chip = ClickableFrame()
             chip.setObjectName("groupCard")
             h = QHBoxLayout(chip)
-            h.setContentsMargins(12, 7, 12, 7)
-            h.setSpacing(7)
+            h.setContentsMargins(10, 6, 10, 6)
+            h.setSpacing(6)
             h.addWidget(GlowDot(STATUS_COLORS[status], 15))
             name = QLabel({"cleaned": "تمیزکردن"}.get(status, label))
             name.setObjectName("statLab")
             h.addWidget(name)
             num = QLabel("—")
             num.setStyleSheet(
-                f"color: {STATUS_COLORS[status]}; font-size: 15px;"
+                f"color: {STATUS_COLORS[status]}; font-size: 14px;"
                 " font-weight: 800;")
             self.stat_labels[status] = num
             h.addWidget(num)
-            if status not in ("unknown", "mix-skip"):
+            if status not in ("unknown", "mix-skip", "done"):
                 toggle = QCheckBox()
                 toggle.setTristate(True)
                 toggle.setEnabled(False)
                 toggle.clicked.connect(
                     lambda _c=False, st=status: self._toggle_category(st))
                 self.cat_toggles[status] = toggle
+                chip._check = toggle
+                chip.setCursor(Qt.PointingHandCursor)
                 h.addWidget(toggle)
-            row.addWidget(chip, 1)
-        chip = QFrame()
+            for w in chip.findChildren(QWidget):
+                if not isinstance(w, QCheckBox):
+                    w.setAttribute(Qt.WA_TransparentForMouseEvents)
+            row.addWidget(chip)
+        chip = ClickableFrame()
         chip.setObjectName("groupCard")
         h = QHBoxLayout(chip)
-        h.setContentsMargins(12, 7, 12, 7)
-        h.setSpacing(7)
+        h.setContentsMargins(10, 6, 10, 6)
+        h.setSpacing(6)
         h.addWidget(GlowDot(STATUS_COLORS["duplicate"], 15))
         dup_name = QLabel("تکراری‌ها")
         dup_name.setObjectName("statLab")
         h.addWidget(dup_name)
         self.dup_count_label = QLabel("—")
         self.dup_count_label.setStyleSheet(
-            f"color: {STATUS_COLORS['duplicate']}; font-size: 15px;"
+            f"color: {STATUS_COLORS['duplicate']}; font-size: 14px;"
             " font-weight: 800;")
         h.addWidget(self.dup_count_label)
         self.dup_toggle = QCheckBox()
         self.dup_toggle.setChecked(False)  # پیش‌فرض خاموش
         self.dup_toggle.toggled.connect(self._on_duplicates_toggled)
+        chip._check = self.dup_toggle
+        chip.setCursor(Qt.PointingHandCursor)
         h.addWidget(self.dup_toggle)
-        row.addWidget(chip, 1)
+        for w in chip.findChildren(QWidget):
+            if not isinstance(w, QCheckBox):
+                w.setAttribute(Qt.WA_TransparentForMouseEvents)
+        row.addWidget(chip)
         return row
 
     def _results_card(self):
@@ -1825,10 +2147,12 @@ class MainWindow(QMainWindow):
         box.setSpacing(0)
 
         self.stack = QStackedWidget()
+        self.stack.setMinimumHeight(150)
         self.empty_page = self._empty_state()
         self.stack.addWidget(self.empty_page)
 
         self.table = QTableWidget(0, 5)
+        self.table.setMinimumHeight(150)
         self.table.setHorizontalHeaderLabels(
             ["", "فایل", "وضعیت", "تگ فعلی", "پیشنهاد"])
         self.table.setSelectionMode(QTableWidget.NoSelection)
@@ -1839,14 +2163,14 @@ class MainWindow(QMainWindow):
         self.table.horizontalHeader().setHighlightSections(False)
         header = self.table.horizontalHeader()
         header.setSectionResizeMode(0, QHeaderView.Fixed)
-        for col in (1, 3):
-            header.setSectionResizeMode(col, QHeaderView.Interactive)
         header.setSectionResizeMode(2, QHeaderView.Fixed)
-        header.setSectionResizeMode(4, QHeaderView.Stretch)
-        self.table.setColumnWidth(0, 52)
-        self.table.setColumnWidth(1, 292)
-        self.table.setColumnWidth(2, 146)
-        self.table.setColumnWidth(3, 208)
+        for col in (1, 3, 4):
+            header.setSectionResizeMode(col, QHeaderView.Interactive)
+        header.setStretchLastSection(False)
+        self.table.setTextElideMode(Qt.ElideRight)
+        self.table.setWordWrap(True)
+        self.table.setColumnWidth(0, 44)
+        self.table.setColumnWidth(2, 128)
         self.stack.addWidget(self.table)
         self.applying_page = self._applying_page()
         self.stack.addWidget(self.applying_page)
@@ -2031,17 +2355,13 @@ class MainWindow(QMainWindow):
 
     # ------------------------------------------------------------- actions
     def pick_folder(self):
-        # دیالوگ داخلی Qt تا فایل‌های صوتی هم دیده شوند، نه فقط پوشه‌ها
-        dialog = QFileDialog(self, "پوشه‌ی موزیک را انتخاب کن",
-                             self.folder or "")
-        dialog.setFileMode(QFileDialog.Directory)
-        dialog.setOption(QFileDialog.ShowDirsOnly, False)
-        dialog.setOption(QFileDialog.DontUseNativeDialog, True)
-        dialog.setNameFilter("آهنگ‌ها (*.mp3 *.m4a *.flac)")
-        if dialog.exec():
-            selected = dialog.selectedFiles()
-            if selected:
-                self._add_folder(selected[0])
+        # انتخاب‌گر native ویندوز (محدودیت ویندوز: فایل آهنگ نشان نمی‌دهد؛
+        # بعد از انتخاب، چیپ پوشه و لیست اسکن در برنامه دیده می‌شود).
+        folder = QFileDialog.getExistingDirectory(
+            self, "پوشه‌ی موزیک را انتخاب کن", self.folder or "",
+            QFileDialog.ShowDirsOnly)
+        if folder:
+            self._add_folder(folder)
 
     # ------------------------------------------------- چند پوشه + سلیقه
     def _add_typed_folder(self):
@@ -2098,10 +2418,112 @@ class MainWindow(QMainWindow):
         QApplication.clipboard().setText(f"{REPO_URL}/releases")
         self._message("لینک دانلود کپی شد.")
 
+    def _open_support(self):
+        """پشتیبانی: ایمیل را نشان بده و کپی کن؛ mailto فقط انتخاب دوم است.
+
+        روی ویندوزی که برنامه‌ی ایمیل ندارد، mailto یک تب خالی مرورگر باز
+        می‌کرد و هیچ اتفاقی نمی‌افتاد؛ پس اول ایمیل دیده و کپی می‌شود.
+        """
+        QApplication.clipboard().setText(SUPPORT_EMAIL)
+        dlg = QDialog(self)
+        dlg.setWindowTitle("پشتیبانی")
+        dlg.setMinimumWidth(380)
+        box = QVBoxLayout(dlg)
+        box.setContentsMargins(24, 20, 24, 20)
+        box.setSpacing(10)
+        title = QLabel("ایمیل پشتیبانی")
+        title.setObjectName("settingsSection")
+        title.setAlignment(Qt.AlignRight | Qt.AlignAbsolute | Qt.AlignVCenter)
+        box.addWidget(title)
+        email = QLabel(SUPPORT_EMAIL)
+        email.setObjectName("supportEmail")
+        email.setLayoutDirection(Qt.LeftToRight)
+        email.setAlignment(Qt.AlignCenter)
+        email.setTextInteractionFlags(Qt.TextSelectableByMouse)
+        box.addWidget(email)
+        copied = QLabel("کپی شد")
+        copied.setObjectName("supportCopied")
+        copied.setAlignment(Qt.AlignCenter)
+        box.addWidget(copied)
+        buttons = QHBoxLayout()
+        buttons.setSpacing(10)
+        copy_btn = QPushButton("کپی ایمیل")
+        copy_btn.setCursor(Qt.PointingHandCursor)
+        copy_btn.clicked.connect(lambda: (
+            QApplication.clipboard().setText(SUPPORT_EMAIL),
+            copied.setText("کپی شد")))
+        send_btn = QPushButton("ارسال ایمیل")
+        send_btn.setObjectName("primary")
+        send_btn.setCursor(Qt.PointingHandCursor)
+
+        def _send():
+            QDesktopServices.openUrl(QUrl(
+                f"mailto:{SUPPORT_EMAIL}?subject="
+                + urllib.parse.quote("پشتیبانی TagNava")))
+            dlg.accept()
+
+        send_btn.clicked.connect(_send)
+        close_btn = QPushButton("بستن")
+        close_btn.setCursor(Qt.PointingHandCursor)
+        close_btn.clicked.connect(dlg.reject)
+        buttons.addWidget(send_btn)
+        buttons.addWidget(copy_btn)
+        buttons.addWidget(close_btn)
+        box.addLayout(buttons)
+        dlg.exec()
+
+    def _open_donate(self):
+        """حمایت از سازنده: شماره کارت و نام، با دکمه‌ی کپی."""
+        dlg = QDialog(self)
+        dlg.setWindowTitle("حمایت از سازنده")
+        dlg.setLayoutDirection(Qt.RightToLeft)
+        dlg.setMinimumWidth(380)
+        box = QVBoxLayout(dlg)
+        box.setContentsMargins(24, 20, 24, 20)
+        box.setSpacing(10)
+        title = QLabel("شماره کارت")
+        title.setObjectName("settingsSection")
+        title.setAlignment(Qt.AlignRight | Qt.AlignAbsolute | Qt.AlignVCenter)
+        box.addWidget(title)
+        card = QLabel(CARD_DISPLAY)
+        card.setObjectName("supportEmail")
+        card.setLayoutDirection(Qt.LeftToRight)
+        card.setAlignment(Qt.AlignCenter)
+        card.setTextInteractionFlags(Qt.TextSelectableByMouse)
+        box.addWidget(card)
+        name = QLabel(CARD_NAME)
+        name.setAlignment(Qt.AlignCenter)
+        box.addWidget(name)
+        copied = QLabel("کپی شد")
+        copied.setObjectName("supportCopied")
+        copied.setAlignment(Qt.AlignCenter)
+        copied.setVisible(False)
+        box.addWidget(copied)
+        buttons = QHBoxLayout()
+        buttons.setSpacing(10)
+        copy_btn = QPushButton("کپی شماره کارت")
+        copy_btn.setObjectName("primary")
+        copy_btn.setCursor(Qt.PointingHandCursor)
+
+        def _copy():
+            QApplication.clipboard().setText(CARD_NUMBER)
+            copied.setVisible(True)
+
+        copy_btn.clicked.connect(_copy)
+        close_btn = QPushButton("بستن")
+        close_btn.setCursor(Qt.PointingHandCursor)
+        close_btn.clicked.connect(dlg.reject)
+        buttons.addWidget(copy_btn)
+        buttons.addWidget(close_btn)
+        box.addLayout(buttons)
+        dlg.exec()
+
     def _check_update(self):
+        if _worker_running(getattr(self, "_update_worker", None)):
+            return
         self._update_worker = UpdateWorker()
         self._update_worker.done.connect(self._on_update_checked)
-        self._update_worker.start()
+        self._start(self._update_worker)
 
     def _on_update_checked(self, title, body, url):
         box = QMessageBox(self)
@@ -2119,78 +2541,60 @@ class MainWindow(QMainWindow):
             QDesktopServices.openUrl(QUrl(url))
 
     def _settings_page(self):
-        """تنظیمات داخل ناحیه‌ی اصلی، کنار سایدبار ثابت."""
+        """تنظیمات داخل ناحیه‌ی اصلی؛ فقط بکاپ و جستجوی آنلاین.
+
+        بقیه‌ی گزینه‌ها در سایدبار ثابت هستند و اینجا تکرار نمی‌شوند.
+        """
         wrap = QWidget()
         box = QVBoxLayout(wrap)
         box.setContentsMargins(24, 18, 24, 18)
-        box.setSpacing(10)
+        box.setSpacing(12)
         head = QHBoxLayout()
         title = QLabel("تنظیمات")
         title.setObjectName("tasteTitle")
+        title.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
         head.addWidget(title)
         head.addStretch(1)
         back = QPushButton("بازگشت")
+        back.setFixedHeight(42)
+        back.setCursor(Qt.PointingHandCursor)
         back.clicked.connect(self._back_from_taste)
         head.addWidget(back)
         box.addLayout(head)
-
-        def section(text):
-            lab = QLabel(text)
-            lab.setObjectName("navHead")
-            box.addWidget(lab)
-
-        def row(icon, text, fn):
-            btn = make_drawer_row(icon, text, fn)
-            box.addWidget(btn)
-            return btn
-
-        section("ظاهر")
-        theme_row = _drawer_row_layout("☀", "تم روشن")
-        theme_row.setContentsMargins(14, 10, 14, 10)
-        self.settings_theme_check = QCheckBox()
-        self.settings_theme_check.setCursor(Qt.PointingHandCursor)
-        self.settings_theme_check.toggled.connect(
-            lambda v: self.apply_theme(v, save=True))
-        theme_row.addWidget(self.settings_theme_check)
-        box.addLayout(theme_row)
-        section("حریم خصوصی")
-        online_row = _drawer_row_layout("☁", "جستجوی آنلاین")
-        online_row.setContentsMargins(14, 10, 14, 10)
+        card = QFrame()
+        card.setObjectName("groupCard")
+        inner = QVBoxLayout(card)
+        inner.setContentsMargins(10, 10, 10, 8)
+        inner.setSpacing(2)
+        lab = QLabel("ایمنی")
+        lab.setObjectName("settingsSection")
+        lab.setAlignment(Qt.AlignRight | Qt.AlignAbsolute | Qt.AlignVCenter)
+        lab.setContentsMargins(14, 2, 14, 6)
+        inner.addWidget(lab)
+        inner.addWidget(make_drawer_row(
+            "↺", "بازگردانی از بکاپ", self.restore))
+        box.addWidget(card)
+        card2 = QFrame()
+        card2.setObjectName("groupCard")
+        inner2 = QVBoxLayout(card2)
+        inner2.setContentsMargins(10, 10, 10, 8)
+        inner2.setSpacing(2)
+        lab2 = QLabel("حریم خصوصی")
+        lab2.setObjectName("settingsSection")
+        lab2.setAlignment(
+            Qt.AlignRight | Qt.AlignAbsolute | Qt.AlignVCenter)
+        lab2.setContentsMargins(14, 2, 14, 6)
+        inner2.addWidget(lab2)
         self.settings_online_check = QCheckBox()
-        self.settings_online_check.setCursor(Qt.PointingHandCursor)
         self.settings_online_check.toggled.connect(
             self._set_online_search)
-        online_row.addWidget(self.settings_online_check)
-        box.addLayout(online_row)
-        section("ایمنی")
-        row("↺", "بازگردانی از بکاپ", self.restore)
-        section("درباره")
-        row("⟳", "بررسی به‌روزرسانی", self._check_update)
-        row("✉", "پشتیبانی", lambda: QDesktopServices.openUrl(QUrl(
-            f"mailto:{SUPPORT_EMAIL}?subject="
-            + urllib.parse.quote("پشتیبانی TagNava"))))
-        row("⤴", "اشتراک‌گذاری برنامه", self._share_app)
-        row("🛡", "حریم خصوصی", lambda: QDesktopServices.openUrl(
-            QUrl(f"{REPO_URL}/blob/main/PRIVACY.md")))
-        row("⎇", "GitHub",
-            lambda: QDesktopServices.openUrl(QUrl(REPO_URL)))
-        version = QWidget()
-        version.setLayoutDirection(Qt.RightToLeft)
-        version_lay = _drawer_row_layout(
-            "ⓘ", f"نسخه {fa_num(APP_VERSION)}")
-        version_lay.setContentsMargins(14, 10, 14, 10)
-        version.setLayout(version_lay)
-        for lab in version.findChildren(QLabel):
-            lab.setStyleSheet(
-                f"color: {muted_color()}; font-size: 13.5px;")
-        box.addWidget(version)
+        inner2.addWidget(make_toggle_row(
+            "☁", "جستجوی آنلاین", self.settings_online_check))
+        box.addWidget(card2)
         box.addStretch(1)
         return wrap
 
     def _open_settings(self):
-        self.settings_theme_check.blockSignals(True)
-        self.settings_theme_check.setChecked(LIGHT)
-        self.settings_theme_check.blockSignals(False)
         self.settings_online_check.blockSignals(True)
         self.settings_online_check.setChecked(self.online_search)
         self.settings_online_check.blockSignals(False)
@@ -2233,15 +2637,30 @@ class MainWindow(QMainWindow):
 
     def _open_taste(self):
         self._show_page(self.taste_page)
+        # آمار قبلی (قبل از اسکن/تعمیر) پاک می‌شود؛ هر بار تگ فعلی
+        # فایل‌ها از نو خوانده می‌شود و نتیجه‌ی دیررس دور انداخته می‌شود.
+        self._taste_generation = getattr(self, "_taste_generation", 0) + 1
+        generation = self._taste_generation
+        self._clear_taste_body()
         if not self.folders:
             self._render_taste(None)
             return
-        self.taste_summary.setText("در حال خواندن تگ‌ها…")
-        self._taste_worker = TasteWorker(self.folders)
-        self._taste_worker.done.connect(self._render_taste)
-        self._taste_worker.start()
+        # قوانین/سوییچ آنلاین رعایت می‌شود؛ نپذیرفتن یعنی فقط تگ فعلی.
+        online = self.online_search and self._ensure_online_consent()
+        self.taste_summary.setText("در حال شناسایی آهنگ‌ها…")
+        self._taste_worker = TasteWorker(list(self.folders), online)
+        self._taste_worker.progress.connect(
+            lambda d, t, g=generation:
+                self.taste_summary.setText(
+                    f"در حال شناسایی آهنگ‌ها… {fa_num(d)} از {fa_num(t)}")
+                if g == self._taste_generation else None)
+        self._taste_worker.done.connect(
+            lambda stats, g=generation:
+                self._render_taste(stats) if g == self._taste_generation
+                else None)
+        self._start(self._taste_worker)
 
-    def _render_taste(self, stats):
+    def _clear_taste_body(self):
         while self.taste_layout.count():
             item = self.taste_layout.takeAt(0)
             widget = item.widget()
@@ -2249,6 +2668,9 @@ class MainWindow(QMainWindow):
                 widget.hide()
                 widget.setParent(None)
                 widget.deleteLater()
+
+    def _render_taste(self, stats):
+        self._clear_taste_body()
         if not self.folders:
             self.taste_summary.setText("اول پوشه‌ی آهنگ‌ها را انتخاب کن")
             return
@@ -2427,7 +2849,7 @@ class MainWindow(QMainWindow):
         self.worker.row_found.connect(self._on_row_found)
         self.worker.done.connect(self._on_scan_done)
         self.worker.failed.connect(self._on_scan_failed)
-        self.worker.start()
+        self._start(self.worker)
 
     def _on_row_found(self, row):
         # آهنگ‌ها حین اسکن یکی‌یکی توی جدول ظاهر می‌شوند
@@ -2541,7 +2963,7 @@ class MainWindow(QMainWindow):
         cover_tasks = []
         for i, r in enumerate(rows):
             self.table.setRowHeight(i, 58)
-            if r.get("proposal") and not (r.get("duplicate") or {}).get(
+            if r.get("proposal") and r["status"] != "done" and not (r.get("duplicate") or {}).get(
                     "delete"):
                 chk = QCheckBox()
                 chk.setChecked(r["status"] == "certain")
@@ -2597,7 +3019,7 @@ class MainWindow(QMainWindow):
         self.cover_worker = CoverWorker(
             self.render_gen, cover_tasks, self.cover_cache)
         self.cover_worker.cover.connect(self._on_cover)
-        self.cover_worker.start()
+        self._start(self.cover_worker)
 
     def _on_cover(self, generation, row, data):
         if generation != self.render_gen:
@@ -2619,8 +3041,7 @@ class MainWindow(QMainWindow):
                                r.get("format", ""))],
                              self.cover_cache)
         worker.cover.connect(self._on_cover)
-        worker.finished.connect(worker.deleteLater)
-        worker.start()
+        self._start(worker)
 
     def _file_cell(self, r, row=0):
         holder = QWidget()
@@ -2636,9 +3057,8 @@ class MainWindow(QMainWindow):
         texts = QVBoxLayout()
         texts.setSpacing(1)
         texts.setAlignment(Qt.AlignVCenter)
-        name = QLabel("\u200e" + r["file"])
+        name = ElidedLabel(r["file"])
         name.setStyleSheet("font-weight: 700; font-size: 13.5px;")
-        name.setToolTip(r["file"])
         texts.addWidget(name)
         dup = r.get("duplicate")
         if dup:
@@ -2718,7 +3138,7 @@ class MainWindow(QMainWindow):
         self.worker = ActionWorker(fn)
         self.worker.done.connect(self._on_action_done)
         self.worker.failed.connect(self._on_failed)
-        self.worker.start()
+        self._start(self.worker)
 
     def _on_action_done(self, text):
         self._set_busy(False)
@@ -2770,7 +3190,7 @@ class MainWindow(QMainWindow):
         self.apply_worker.all_done.connect(self._on_apply_done)
         self.apply_worker.network_failed.connect(
             self._on_apply_network_failed)
-        self.apply_worker.start()
+        self._start(self.apply_worker)
 
     def _build_queue(self, rows):
         self.queue_list.clear()
@@ -2912,7 +3332,7 @@ class MainWindow(QMainWindow):
                 self.applied_indices.add(idx)
 
     def _cancel_apply(self):
-        if self.apply_worker and self.apply_worker.isRunning():
+        if _worker_running(self.apply_worker):
             self.apply_worker.cancel()
             self.cancel_btn.setEnabled(False)
             self.cancel_btn.setText("بعد از این آهنگ متوقف می‌شود…")
@@ -3078,7 +3498,7 @@ class MainWindow(QMainWindow):
         self.apply_worker.all_done.connect(self._on_apply_done)
         self.apply_worker.network_failed.connect(
             self._on_apply_network_failed)
-        self.apply_worker.start()
+        self._start(self.apply_worker)
 
     def _back_to_results(self):
         self._show_page(self.table)
@@ -3197,7 +3617,7 @@ class MainWindow(QMainWindow):
             self.worker = ActionWorker(work)
             self.worker.done.connect(self._on_restore_done)
             self.worker.failed.connect(self._on_failed)
-            self.worker.start()
+            self._start(self.worker)
         else:
             self._run_action(work)
 

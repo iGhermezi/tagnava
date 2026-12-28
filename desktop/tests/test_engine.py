@@ -95,6 +95,23 @@ def main():
     assert (tmp / engine.BACKUP_DIRNAME / "tags_backup.json").exists()
     print("apply + backup OK")
 
+    # اسکن دوباره بعد از اعمال: درست‌شده، نه قطعی/نامطمئن/تمیزکردن
+    class FakeSearcher:
+        def itunes_candidates(self, artist, title):
+            return [{"artist": "New Artist", "title": "New Title",
+                     "album": "New Album", "year": "2020", "genre": "Pop",
+                     "track": "1", "artwork_url": "http://x/cover.jpg",
+                     "source_url": "", "duration": 3, "via": "iTunes"}]
+        def musicbrainz_candidates(self, artist, title):
+            return []
+    for row in rows:
+        info = engine.read_file_info(tmp / row["file"])
+        # کاور واقعاً داخل فایل است
+        assert engine._extract_cover(tmp / row["file"], info["format"])
+        again = engine.match_row(info, FakeSearcher())
+        assert again["status"] == "done", (row["file"], again)
+    print("rescan after apply -> done + cover embedded OK")
+
     # بازگردانی
     res = engine.restore_backup(tmp)
     assert res["restored"] == 4 and not res["errors"], res

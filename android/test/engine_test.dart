@@ -3,6 +3,7 @@
 import 'dart:io';
 
 import '../lib/engine.dart';
+import '../lib/tags.dart';
 
 int _failures = 0;
 int _checks = 0;
@@ -155,7 +156,7 @@ Future<void> main() async {
     ext: 'mp3',
     format: 'mp3',
     duration: 304.8,
-    artist: 'Ebi',
+    artist: 'Ebi GahMusic.com', // تگ فعلی هنوز درست نشده
     title: 'Setarehaye Sorbi',
   );
   final twoCertain = FakeSearcher([
@@ -194,6 +195,38 @@ Future<void> main() async {
   check('matchRow certain proposal via iTunes',
       certainRow.proposal?.via == 'iTunes', certainRow.proposal?.via);
 
+  // --- اسکن دوباره بعد از اعمال: درست‌شده، نه قطعی/نامطمئن/تمیزکردن ---
+  final doneInfo = FileInfo(
+    file: 'Ebi - Setarehaye Sorbi.mp3', path: 'x.mp3', ext: 'mp3',
+    format: 'mp3', duration: 304.8, artist: 'Ebi',
+    title: 'Setarehaye Sorbi', album: 'Setarehaye Sorbi',
+    year: '1998', genre: 'Pop', hasCover: true,
+  );
+  final doneRow = await matchRow(doneInfo, oneCertain);
+  check('rescan after apply -> done', doneRow.status == 'done',
+      doneRow.status);
+  // تگ درست ولی کاور نیست و منبع کاور هست: هنوز قطعی تا کاور بیاید
+  final noCoverSearcher = FakeSearcher([
+    Candidate(
+        artist: 'Ebi', title: 'Setarehaye Sorbi',
+        album: 'Setarehaye Sorbi', year: '1998', genre: 'Pop',
+        duration: 305, via: 'iTunes',
+        artworkUrl: 'https://x/cover.jpg'),
+  ]);
+  final noCoverInfo = FileInfo(
+    file: 'Ebi - Setarehaye Sorbi.mp3', path: 'x.mp3', ext: 'mp3',
+    format: 'mp3', duration: 304.8, artist: 'Ebi',
+    title: 'Setarehaye Sorbi', album: 'Setarehaye Sorbi',
+    year: '1998', genre: 'Pop', hasCover: false,
+  );
+  final noCoverRow = await matchRow(noCoverInfo, noCoverSearcher);
+  check('tags ok but cover missing -> certain (fetch cover)',
+      noCoverRow.status == 'certain', noCoverRow.status);
+  // تمیزکردن: تگ از قبل تمیز است -> درست‌شده
+  final cleanRow = await matchRow(doneInfo, EmptySearcher());
+  check('already clean tags -> done not cleaned',
+      cleanRow.status == 'done', cleanRow.status);
+
   // --- matchRow: میکس دست‌نخورده ---
   final mixRow = await matchRow(
       FileInfo(
@@ -205,6 +238,70 @@ Future<void> main() async {
           title: 'Tolou Kon'),
       EmptySearcher());
   check('matchRow mix-skip', mixRow.status == 'mix-skip', mixRow.status);
+
+
+  // --- اعمال واقعی روی فایل و اسکن دوباره (هر سه فرمت) ---
+  final tmp = await Directory.systemTemp.createTemp('tagnava_done_');
+  try {
+    final cover = <int>[
+      0xFF, 0xD8, 0xFF, 0xE0, 0, 0x10, ...'JFIF'.codeUnits, 0, 1, 2, 3, 0xFF, 0xD9
+    ];
+    for (final fmt in ['mp3', 'flac', 'm4a']) {
+      final path = '${tmp.path}/song.$fmt';
+      final codec = fmt == 'mp3' ? 'libmp3lame' : fmt == 'flac' ? 'flac' : 'aac';
+      final r = await Process.run('ffmpeg', [
+        '-y', '-v', 'error', '-f', 'lavfi', '-i',
+        'sine=frequency=440:duration=3', '-c:a', codec, path
+      ]);
+      check('ffmpeg $fmt fixture', r.exitCode == 0, r.stderr);
+      await writeTags(path, fmt, {
+        'artist': 'Ebi GahMusic.com', 'title': 'Tolou Kon',
+        'album': 'x', 'year': '1990', 'genre': 'Old', 'track': '9',
+      }, cover: const []);
+      final cand = Candidate(
+          artist: 'Ebi', title: 'Tolou Kon', album: 'Tolou Kon - Single',
+          year: '1998', genre: 'Persian Pop', track: '3/12',
+          artworkUrl: 'https://x/c.jpg', via: 'iTunes', duration: 3);
+      Future<SongRow> scan() async {
+        final tag = await readTags(path, fmt);
+        return matchRow(
+            FileInfo(
+                file: 'Ebi - Tolou Kon.$fmt', path: path, ext: fmt,
+                format: fmt, duration: tag.duration, artist: tag.artist,
+                title: tag.title, album: tag.album, year: tag.year,
+                genre: tag.genre, track: tag.track,
+                hasCover: tag.hasCover),
+            FakeSearcher([cand]));
+      }
+
+      final first = await scan();
+      check('apply-rescan $fmt first certain', first.status == 'certain',
+          first.status);
+      final m = first.proposal!;
+      await writeTags(path, fmt, {
+        'artist': m.artist, 'title': m.title, 'album': m.album,
+        'year': m.year, 'genre': m.genre, 'track': m.track,
+      }, cover: cover);
+      final again = await scan();
+      check('apply-rescan $fmt -> done', again.status == 'done',
+          '${again.status} ${again.note}');
+    }
+    // APIC هست ولی بایت کاور قابل استخراج نیست: مثل دسکتاپ، کاور دارد.
+    final badApic = File('${tmp.path}/bad.mp3');
+    final payload = <int>[0, ...'image/jpeg'.codeUnits, 0, 3, 65, 66];
+    final frame = <int>[
+      ...'APIC'.codeUnits, 0, 0, 0, payload.length, 0, 0, ...payload
+    ];
+    await badApic.writeAsBytes([
+      ...'ID3'.codeUnits, 3, 0, 0, 0, 0, 0, frame.length, ...frame,
+      0xFF, 0xFB, 0x90, 0,
+    ]);
+    final badTag = await readTags(badApic.path, 'mp3');
+    check('APIC present but unparseable -> hasCover', badTag.hasCover,
+        badTag.coverBytes);
+  } finally {
+    await tmp.delete(recursive: true);
+  }
 
   print('---');
   print('$_checks checks, $_failures failures');
