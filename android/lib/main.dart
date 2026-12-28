@@ -315,6 +315,75 @@ class PermissionIntroDialog extends StatelessWidget {
   }
 }
 
+/// قوانین؛ متن کامل داخل «مشاهده قوانین».
+const String kRulesText =
+    'برای پیدا کردن تگ درست، اسم خواننده و اسم آهنگ به iTunes و MusicBrainz و Cover Art Archive و LRCLIB فرستاده می‌شود. مثل هر درخواست اینترنتی، آدرس IP دستگاهت را هم می‌بینند.\n\n'
+    'حساب کاربری و آمار و ردیاب نداریم و فایل آهنگت جایی فرستاده نمی‌شود.\n\n'
+    'جستجوی آنلاین را هر وقت خواستی از تنظیمات خاموش کن؛ آن‌وقت هیچ درخواستی بیرون نمی‌رود.';
+
+class RulesTextDialog extends StatelessWidget {
+  const RulesTextDialog({super.key});
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      backgroundColor: pal.card,
+      title: Text('قوانین',
+          style: TextStyle(fontFamily: 'Vazirmatn', color: pal.cream,
+              fontWeight: FontWeight.w800)),
+      content: SingleChildScrollView(
+        child: Text(kRulesText,
+            style: TextStyle(fontFamily: 'Vazirmatn', color: pal.muted,
+                height: 1.7)),
+      ),
+      actions: [
+        TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: Text('بستن', style: TextStyle(fontFamily: 'Vazirmatn'))),
+      ],
+    );
+  }
+}
+
+/// مودال ساده‌ی پذیرش قوانین قبل از اولین جستجوی آنلاین.
+class RulesAcceptDialog extends StatelessWidget {
+  const RulesAcceptDialog({super.key});
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      backgroundColor: pal.card,
+      icon: Icon(Icons.description_outlined, color: kGold, size: 40),
+      title: Text('قوانین',
+          style: TextStyle(fontFamily: 'Vazirmatn', color: pal.cream,
+              fontWeight: FontWeight.w800)),
+      content: Text('برای ادامه، قوانین را بپذیر.',
+          style: TextStyle(fontFamily: 'Vazirmatn', color: pal.muted,
+              height: 1.7)),
+      actions: [
+        TextButton(
+            onPressed: () => showDialog<void>(
+                  context: context,
+                  builder: (_) => const Directionality(
+                    textDirection: TextDirection.rtl,
+                    child: RulesTextDialog(),
+                  ),
+                ),
+            child: Text('مشاهده قوانین',
+                style: TextStyle(fontFamily: 'Vazirmatn'))),
+        TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: Text('انصراف',
+                style: TextStyle(fontFamily: 'Vazirmatn'))),
+        FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: kGold),
+            onPressed: () => Navigator.pop(context, true),
+            child: Text('قوانین را می‌پذیرم',
+                style: TextStyle(fontFamily: 'Vazirmatn', color: Color(0xFF2A1A05),
+                    fontWeight: FontWeight.w700))),
+      ],
+    );
+  }
+}
+
 enum Phase { empty, scanning, results, applying, done }
 
 class HomePage extends StatefulWidget {
@@ -339,6 +408,47 @@ class _HomePageState extends State<HomePage> {
   double _menuTurns = 0;
   final _scaffoldKey = GlobalKey<ScaffoldState>();
   String appVersion = '—';
+  bool onlineSearch = true;
+  bool _disclosureAccepted = false;
+  File get _prefsFile =>
+      File('${Directory.systemTemp.path}/tagnava_prefs.json');
+  Future<void> _loadPrefs() async {
+    try {
+      final m = jsonDecode(await _prefsFile.readAsString())
+          as Map<String, dynamic>;
+      if (!mounted) return;
+      setState(() {
+        onlineSearch = m['onlineSearch'] != false;
+        _disclosureAccepted = m['disclosureAccepted'] == true;
+      });
+    } catch (_) {}
+  }
+  void _savePrefs() {
+    _prefsFile.writeAsString(jsonEncode({
+      'onlineSearch': onlineSearch,
+      'disclosureAccepted': _disclosureAccepted,
+    })).catchError((_) => _prefsFile);
+  }
+  void _setOnlineSearch(bool v) {
+    setState(() => onlineSearch = v);
+    _savePrefs();
+  }
+  /// قبل از اولین جستجوی آنلاین پذیرش قوانین را بگیر.
+  Future<bool> _ensureOnlineConsent() async {
+    if (!onlineSearch || _disclosureAccepted) return true;
+    if (!mounted) return false;
+    final go = await showDialog<bool>(
+      context: context,
+      builder: (_) => const Directionality(
+        textDirection: TextDirection.rtl,
+        child: RulesAcceptDialog(),
+      ),
+    );
+    if (go != true) return false;
+    _disclosureAccepted = true;
+    _savePrefs();
+    return true;
+  }
 
   // apply state
   List<SongRow> queue = [];
@@ -622,6 +732,7 @@ class _HomePageState extends State<HomePage> {
   @override
   void initState() {
     super.initState();
+    _loadPrefs();
     _channel.invokeMethod<String>('getVersion').then((v) {
       if (mounted && v != null) setState(() => appVersion = v);
     }).catchError((_) {});
@@ -824,6 +935,8 @@ class _HomePageState extends State<HomePage> {
             appVersion: appVersion,
             onRestore: folders.isEmpty ? null : restore,
             onGitHub: _openGitHub,
+            onlineSearch: onlineSearch,
+            onOnlineSearchChanged: _setOnlineSearch,
           ),
         ),
       ),
@@ -889,6 +1002,7 @@ class _HomePageState extends State<HomePage> {
 
   Future<void> scan({bool resume = false}) async {
     if (folders.isEmpty) return;
+    if (!await _ensureOnlineConsent()) return;
     if (folders.any(isRootFolder)) {
       setState(() =>
           message = 'پوشه‌ی اصلی گوشی را نمی‌شود اسکن کرد؛ پوشه‌ی آهنگ‌ها را انتخاب کن');
@@ -919,7 +1033,8 @@ class _HomePageState extends State<HomePage> {
                   f.path.toLowerCase().substring(f.path.lastIndexOf('.')))),
       ]..sort((a, b) => a.path.toLowerCase().compareTo(b.path.toLowerCase()));
       final searcher = Searcher(
-          cacheFile: '${Directory.systemTemp.path}/tunetag_cache.json');
+          cacheFile: '${Directory.systemTemp.path}/tunetag_cache.json',
+          online: onlineSearch);
       final out = resume ? List<SongRow>.of(rows) : <SongRow>[];
       for (var i = 0; i < files.length; i++) {
         final f = files[i];
@@ -956,7 +1071,7 @@ class _HomePageState extends State<HomePage> {
           hasLyrics: tag.hasLyrics, misnamed: format != ext, error: error,
         );
         if (donePaths.contains(f.path)) continue;
-        if (!await _networkGate('scan')) {
+        if (onlineSearch && !await _networkGate('scan')) {
           await _serviceStop();
           rows = List.of(out);
           if (!mounted) return;
@@ -1016,6 +1131,7 @@ class _HomePageState extends State<HomePage> {
   }
 
   Future<void> startApply() async {
+    if (!await _ensureOnlineConsent()) return;
     // محافظ: فقط آهنگ‌های داخل پوشه‌ی انتخاب‌شده دست می‌خورند
     if (rows.any((r) => !isInSelectedFolders(r.path, folders))) {
       setState(() => message =
@@ -1053,7 +1169,7 @@ class _HomePageState extends State<HomePage> {
         await _saveCheckpoint('apply');
         break;
       }
-      if (!await _networkGate('apply')) {
+      if (onlineSearch && !await _networkGate('apply')) {
         cancelled = true;
         await _saveCheckpoint('apply');
         break;
@@ -1083,14 +1199,16 @@ class _HomePageState extends State<HomePage> {
         }
         final cleaned = meta.via == 'تگ فعلی تمیز‌شده';
         List<int>? cover;
-        if (meta.artworkUrl.isNotEmpty && !cleaned) {
+        if (onlineSearch && meta.artworkUrl.isNotEmpty && !cleaned) {
           setState(() => currentStage = 'دانلود کاور آلبوم');
           cover = await fetchCover(meta.artworkUrl);
         }
         setState(() => currentStage = 'پیدا کردن متن آهنگ');
         final (lyricTitle, lyricEffect) = splitEffect(meta.title);
-        var lyrics = await fetchLyrics(meta.artist, lyricTitle,
-            lyricEffect.isNotEmpty ? 0 : row.duration, meta.album);
+        var lyrics = onlineSearch
+            ? await fetchLyrics(meta.artist, lyricTitle,
+                lyricEffect.isNotEmpty ? 0 : row.duration, meta.album)
+            : null;
         if (lyrics == null) {
           final existing = (backup[row.file]?['lyrics'] ?? '') as String;
           if (existing.isNotEmpty && !isRealLyrics(existing)) {
@@ -1418,7 +1536,7 @@ class _HomePageState extends State<HomePage> {
 
   Widget _header() {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 14, 16, 8),
+      padding: const EdgeInsets.fromLTRB(2, 4, 16, 8),
       child: Row(
         children: [
           ClipRRect(
@@ -1426,18 +1544,12 @@ class _HomePageState extends State<HomePage> {
             child: Image.asset('assets/icon.png', width: 44, height: 44),
           ),
           SizedBox(width: 12),
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text('TagNava',
-                  style: TextStyle(
-                      fontSize: 22, fontWeight: FontWeight.w800, color: pal.cream)),
-              Text('تگ، کاور و متن آهنگ‌ها را مرتب کن',
-                  style: TextStyle(fontSize: 13, color: pal.muted)),
-            ],
-          ),
+          Text('تگ، کاور و متن آهنگ‌ها را مرتب کن',
+              style: TextStyle(fontSize: 14, color: pal.muted)),
           const Spacer(),
           IconButton(
+            padding: EdgeInsets.zero,
+            constraints: const BoxConstraints.tightFor(width: 40, height: 40),
             onPressed: _openDrawer,
             icon: AnimatedRotation(
               turns: _menuTurns,
@@ -2348,13 +2460,15 @@ class _ShimmerState extends State<_Shimmer>
 
 
 /// صفحه‌ی تنظیمات: ظاهر، ایمنی و درباره.
-class SettingsPage extends StatelessWidget {
+class SettingsPage extends StatefulWidget {
   final bool light;
   final ValueChanged<bool> onLightChanged;
   final List<String> folders;
   final String appVersion;
   final VoidCallback? onRestore;
   final VoidCallback onGitHub;
+  final bool onlineSearch;
+  final ValueChanged<bool> onOnlineSearchChanged;
   const SettingsPage({
     super.key,
     required this.light,
@@ -2363,7 +2477,22 @@ class SettingsPage extends StatelessWidget {
     required this.appVersion,
     required this.onRestore,
     required this.onGitHub,
+    this.onlineSearch = true,
+    this.onOnlineSearchChanged = _noop,
   });
+  static void _noop(bool _) {}
+  @override
+  State<SettingsPage> createState() => _SettingsPageState();
+}
+
+class _SettingsPageState extends State<SettingsPage> {
+  late bool _online = widget.onlineSearch;
+  bool get light => widget.light;
+  ValueChanged<bool> get onLightChanged => widget.onLightChanged;
+  List<String> get folders => widget.folders;
+  String get appVersion => widget.appVersion;
+  VoidCallback? get onRestore => widget.onRestore;
+  VoidCallback get onGitHub => widget.onGitHub;
 
   Widget _section(String t) => ListTile(
         title: Text(t,
@@ -2391,6 +2520,22 @@ class SettingsPage extends StatelessWidget {
               value: light,
               activeColor: kGold,
               onChanged: onLightChanged,
+            ),
+            _section('حریم خصوصی'),
+            SwitchListTile(
+              secondary: Icon(Icons.cloud_outlined, color: pal.cream),
+              title: Text('جستجوی آنلاین', style: TextStyle(color: pal.cream)),
+              subtitle: Text(
+                  _online
+                      ? 'اسم خواننده و آهنگ برای شناسایی فرستاده می‌شود'
+                      : 'فقط تگ فعلی تمیز می‌شود؛ چیزی فرستاده نمی‌شود',
+                  style: TextStyle(color: pal.muted, fontSize: 12)),
+              value: _online,
+              activeColor: kGold,
+              onChanged: (v) {
+                setState(() => _online = v);
+                widget.onOnlineSearchChanged(v);
+              },
             ),
             _section('ایمنی'),
             ListTile(

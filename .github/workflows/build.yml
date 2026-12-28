@@ -28,6 +28,7 @@ jobs:
           python desktop/tests/test_engine.py
           python desktop/tests/test_duplicates.py
           python desktop/tests/test_checkpoint.py
+          python desktop/tests/test_parity.py
 
   android:
     name: Android APK
@@ -53,8 +54,20 @@ jobs:
       - name: Test
         working-directory: android
         run: flutter test
+      - name: Decode release keystore (if secret set)
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$ANDROID_KEYSTORE_BASE64" ]; then
+            echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.keystore"
+            echo "KEYSTORE_PATH=$RUNNER_TEMP/release.keystore" >> "$GITHUB_ENV"
+          fi
       - name: Build APK
         working-directory: android
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: flutter build apk --release
       - name: Upload APK
         uses: actions/upload-artifact@v4
@@ -98,6 +111,14 @@ jobs:
         with:
           path: dist
           merge-multiple: true
+      - name: Checksums
+        working-directory: dist
+        run: |
+          : > SHA256SUMS.txt
+          for f in TagNava.exe app-release.apk; do
+            [ -f "$f" ] && sha256sum "$f" >> SHA256SUMS.txt
+          done
+          cat SHA256SUMS.txt
       - name: Create GitHub release
         uses: softprops/action-gh-release@v2
         with:
@@ -119,4 +140,5 @@ jobs:
           files: |
             dist/TagNava.exe
             dist/app-release.apk
+            dist/SHA256SUMS.txt
           fail_on_unmatched_files: false

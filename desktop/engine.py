@@ -373,11 +373,91 @@ def scan_folder(folder):
     return rows
 
 
+def _norm_path(p):
+    return os.path.normcase(os.path.abspath(str(p)))
+
+
+def is_in_selected_folders(path, folders):
+    """محافظ چندپوشه‌ای: فایل فقط وقتی دست می‌خورد که مستقیم داخل یکی از
+    پوشه‌های انتخاب‌شده باشد (نه زیرپوشه، نه بیرون)."""
+    parent = _norm_path(Path(path).parent)
+    return any(parent == _norm_path(f) for f in folders or [])
+
+
+def scan_folders(folders):
+    rows = []
+    for folder in folders or []:
+        rows.extend(scan_folder(folder))
+    return rows
+
+
+# ---------------------------------------------------------------------------
+# سلیقه‌ی من: فقط تگ فایل‌های پوشه‌های انتخاب‌شده، روی خود دستگاه.
+# آینه‌ی منطق اندروید (computeTaste در main.dart).
+# ---------------------------------------------------------------------------
+def _script_of(text):
+    for ch in text or "":
+        r = ord(ch)
+        if 0x0600 <= r <= 0x06FF:
+            return "فارسی/عربی"
+        if 0x0400 <= r <= 0x04FF:
+            return "روسی"
+        if 0x4E00 <= r <= 0x9FFF:
+            return "چینی"
+        if 0x3040 <= r <= 0x30FF:
+            return "ژاپنی"
+        if 0xAC00 <= r <= 0xD7AF:
+            return "کره‌ای"
+        if (0x41 <= r <= 0x5A) or (0x61 <= r <= 0x7A):
+            return "انگلیسی/لاتین"
+    return ""
+
+
+def compute_taste(songs):
+    """songs: دیکشنری‌های artist/title/genre/year. خروجی مثل اندروید."""
+    from collections import Counter
+
+    def top(values, n=8):
+        counts = Counter(v.strip() for v in values if v and v.strip())
+        return counts.most_common(n)
+
+    def decade(year):
+        m = re.search(r"(19|20)\d\d", year or "")
+        return str(int(m.group(0)) // 10 * 10) if m else ""
+
+    artists = top([s.get("artist") or "" for s in songs])
+    genres = top([g for s in songs
+                  for g in re.split(r"[,;/]", s.get("genre") or "")])
+    decades = top([decade(s.get("year") or "") for s in songs])
+    languages = top([_script_of(f"{s.get('artist') or ''} "
+                                f"{s.get('title') or ''}")
+                     for s in songs])
+    parts = []
+    if artists:
+        parts.append(f"بیشتر {artists[0][0]} گوش می‌دهی")
+    if genres:
+        parts.append(f"سبک اصلی‌ات {genres[0][0]} است")
+    if decades:
+        parts.append(f"و دلت با آهنگ‌های دهه‌ی {decades[0][0]} است")
+    return {"total": len(songs), "artists": artists, "genres": genres,
+            "decades": decades, "languages": languages,
+            "summary": ("، ".join(parts) + ".") if parts else ""}
+
+
+def read_taste_songs(folders):
+    songs = []
+    for info in scan_folders(folders):
+        songs.append({k: unwrap(info.get(k)) or ""
+                      for k in ("artist", "title", "genre", "year")})
+    return songs
+
+
 # ---------------------------------------------------------------------------
 # جست‌وجو: iTunes بعد MusicBrainz (با کش و رعایت نرخ درخواست)
 # ---------------------------------------------------------------------------
 class Searcher:
-    def __init__(self, cache_file=None):
+    def __init__(self, cache_file=None, online=True):
+        self.online = online
         self.cache_file = Path(cache_file) if cache_file else None
         self.cache = {}
         if self.cache_file and self.cache_file.exists():
@@ -397,6 +477,8 @@ class Searcher:
     def _http_json(self, url, timeout=20):
         if url in self.cache:
             return self.cache[url], True
+        if not self.online:
+            return {"_error": "offline"}, False
         req = urllib.request.Request(url, headers=HEADERS)
         try:
             with urllib.request.urlopen(req, timeout=timeout) as r:
@@ -650,8 +732,8 @@ def is_real_lyrics(text):
     site_lines = sum(1 for ln in lines if _SITE_RE.search(ln))
     return site_lines <= max(1, len(lines) // 10)
 
-def fetch_lyrics(artist, title, duration, album=""):
-    if not artist or not title:
+def fetch_lyrics(artist, title, duration, album="", online=True):
+    if not online or not artist or not title:
         return None
     params = {"artist_name": artist, "track_name": title}
     if album:
@@ -682,8 +764,8 @@ def fetch_lyrics(artist, title, duration, album=""):
     return lyrics if is_real_lyrics(lyrics) else None
 
 
-def fetch_cover(url):
-    if not url:
+def fetch_cover(url, online=True):
+    if not online or not url:
         return None
     req = urllib.request.Request(url, headers=HEADERS)
     try:
@@ -841,6 +923,7 @@ def detect_duplicates(rows):
             rows[i]["duplicate"] = {
                 "group": summary["groups"],
                 "keep": rows[keep]["file"],
+                "keep_path": rows[keep].get("path", ""),
                 "delete": delete,
                 "reason": reason,
             }
@@ -886,9 +969,13 @@ def delete_duplicate(folder, row, stage=None):
     dup = row.get("duplicate") or {}
     if not dup.get("delete"):
         raise ValueError("این فایل برای حذف نشانه نخورده است")
+    if row.get("path") and not is_in_selected_folders(row["path"],
+                                                      [folder]):
+        raise ValueError("فایل مال این پوشه نیست")
     src = folder / row["file"]
-    keep = folder / dup.get("keep", "")
-    if keep.name == src.name or not keep.exists():
+    keep = Path(dup["keep_path"]) if dup.get("keep_path") \
+        else folder / dup.get("keep", "")
+    if _norm_path(keep) == _norm_path(src) or not keep.exists():
         raise FileNotFoundError("نسخه‌ی نگه‌داشته‌شده پیدا نشد")
     dup_dir, manifest_file = _duplicates_paths(folder)
     manifest = _read_duplicates_manifest(folder)
@@ -1155,7 +1242,7 @@ def _write_tags(path, fmt, meta, cover, lyrics, clear_missing):
         raise ValueError(f"فرمت پشتیبانی نمی‌شود: {fmt}")
 
 
-def apply_rows(folder, rows, progress=None, stage=None):
+def apply_rows(folder, rows, progress=None, stage=None, online=True):
     """rows: لیست دیکشنری با path و proposal (انتخاب‌شده توسط کاربر).
 
     progress(i, total) بعد از هر آهنگ و stage(متن مرحله, row) قبل از هر
@@ -1170,6 +1257,8 @@ def apply_rows(folder, rows, progress=None, stage=None):
         path = Path(row["path"])
         meta = row["proposal"]
         try:
+            if not is_in_selected_folders(path, [folder]):
+                raise ValueError("فایل مال این پوشه نیست")
             if not path.exists():
                 raise FileNotFoundError("فایل پیدا نشد")
             fmt = sniff_format(path) or path.suffix.lower().lstrip(".")
@@ -1189,7 +1278,7 @@ def apply_rows(folder, rows, progress=None, stage=None):
             if meta.get("artwork_url") and not cleaned:
                 if stage:
                     stage("دانلود کاور آلبوم", row)
-                cover = fetch_cover(meta["artwork_url"])
+                cover = fetch_cover(meta["artwork_url"], online=online)
             if stage:
                 stage("پیدا کردن متن آهنگ", row)
             lyric_title, lyric_effect = split_effect(
@@ -1198,7 +1287,7 @@ def apply_rows(folder, rows, progress=None, stage=None):
                                   lyric_title,
                                   0 if lyric_effect else
                                   (row.get("duration") or 0),
-                                  meta.get("album", ""))
+                                  meta.get("album", ""), online=online)
             if lyrics is None:
                 existing = _extract_lyrics(path, fmt)
                 if existing and not is_real_lyrics(existing):
@@ -1310,6 +1399,9 @@ def rename_rows(folder, rows):
     plan = []
     taken = {p.name.lower() for p in folder.iterdir() if p.is_file()}
     for row in rows:
+        if row.get("path") and not is_in_selected_folders(row["path"],
+                                                          [folder]):
+            continue
         new_name = plan_rename(row)
         if not new_name or new_name == row["file"]:
             continue

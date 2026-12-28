@@ -10,7 +10,7 @@ import engine  # noqa: E402
 
 # شبکه در تست خاموش است
 engine.fetch_lyrics = lambda *a, **k: "متن تست"
-engine.fetch_cover = lambda url: b"\xff\xd8\xff" + b"\x00" * 50
+engine.fetch_cover = lambda url, **k: b"\xff\xd8\xff" + b"\x00" * 50
 
 
 def make_audio(folder, name, codec_args):

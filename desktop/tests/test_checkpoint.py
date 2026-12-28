@@ -19,8 +19,9 @@ from PySide6.QtWidgets import QApplication  # noqa: E402
 app = QApplication([])
 
 
-def fake_row(i):
-    return {"file": f"song{i:02d}.mp3", "path": f"/x/song{i:02d}.mp3",
+def fake_row(i, folder="/x"):
+    return {"file": f"song{i:02d}.mp3",
+            "path": f"{folder}/song{i:02d}.mp3",
             "duration": 200, "format": "mp3", "status": "certain",
             "old": {"artist": "Old", "title": f"T{i}", "album": ""},
             "proposal": {"artist": "A", "title": f"T{i}", "album": "",
@@ -74,11 +75,11 @@ def test_scan_checkpoint_resume():
 
 def test_apply_checkpoint_resume():
     with tempfile.TemporaryDirectory() as tmp:
-        rows = [fake_row(i) for i in range(65)]
+        rows = [fake_row(i, tmp) for i in range(65)]
         applied = []
         holder = {}
 
-        def fake_apply(_folder, batch, progress=None, stage=None):
+        def fake_apply(_folder, batch, progress=None, stage=None, **_kw):
             applied.append(batch[0]["file"])
             if len(applied) == 60:
                 holder["worker"].cancel()
@@ -102,7 +103,7 @@ def test_apply_checkpoint_resume():
             # ادامه: انجام‌شده‌ها رد می‌شوند، فقط ۵ تای مانده
             applied.clear()
             remaining = [r for r in cp["apply_queue"]
-                         if r["file"] not in set(cp["applied_files"])]
+                         if r["path"] not in set(cp["applied_files"])]
             worker2 = gui.ApplyWorker(
                 tmp, remaining, scan_rows=cp["scan_rows"],
                 applied_files=cp["applied_files"],
@@ -194,10 +195,10 @@ def test_network_error_distinguished():
 
 def test_apply_network_drop_immediate_resume():
     with tempfile.TemporaryDirectory() as tmp:
-        rows = [fake_row(i) for i in range(65)]
+        rows = [fake_row(i, tmp) for i in range(65)]
         applied = []
 
-        def flaky_apply(_folder, batch, progress=None, stage=None):
+        def flaky_apply(_folder, batch, progress=None, stage=None, **_kw):
             if len(applied) == 60:
                 raise ConnectionError("net dropped")
             applied.append(batch[0]["file"])
@@ -220,7 +221,7 @@ def test_apply_network_drop_immediate_resume():
 
             # ادامه ولی نت هنوز قطع است: دوباره همان سیگنال
             remaining = [r for r in cp["apply_queue"]
-                         if r["file"] not in set(cp["applied_files"])]
+                         if r["path"] not in set(cp["applied_files"])]
             worker2 = gui.ApplyWorker(
                 tmp, remaining, scan_rows=cp["scan_rows"],
                 applied_files=cp["applied_files"],
@@ -233,7 +234,7 @@ def test_apply_network_drop_immediate_resume():
 
             # نت برگشت: فقط ۵ تای مانده اعمال می‌شوند
             engine.apply_rows = lambda _f, batch, progress=None, \
-                stage=None: (applied.append(batch[0]["file"]),
+                stage=None, **_kw: (applied.append(batch[0]["file"]),
                              {"applied": 1, "with_cover": 0,
                               "with_lyrics": 0, "errors": []})[1]
             worker3 = gui.ApplyWorker(
@@ -254,7 +255,7 @@ def test_network_dialog_immediate_both_phases():
         win = gui.MainWindow()
         win.folder = tmp
         win.folder_edit.setText(tmp)
-        rows = [fake_row(i) for i in range(65)]
+        rows = [fake_row(i, tmp) for i in range(65)]
 
         # شناسایی: دیالوگ همان لحظه، ادامه با چک‌پوینت ۶۰تایی
         engine.save_checkpoint(tmp, {"phase": "scan",
@@ -303,7 +304,7 @@ def test_network_dialog_immediate_both_phases():
 
 def test_delete_duplicates_checkpoint_resume():
     with tempfile.TemporaryDirectory() as tmp:
-        rows = [dict(fake_row(i), _delete_duplicate=True,
+        rows = [dict(fake_row(i, tmp), _delete_duplicate=True,
                      duplicate={"group": 1, "keep": "keep.mp3",
                                 "delete": True, "reason": "identity"})
                 for i in range(35)]
@@ -336,7 +337,7 @@ def test_delete_duplicates_checkpoint_resume():
                        for r in cp["apply_queue"])
 
             remaining = [r for r in cp["apply_queue"]
-                         if r["file"] not in set(cp["applied_files"])]
+                         if r["path"] not in set(cp["applied_files"])]
             worker2 = gui.ApplyWorker(
                 tmp, remaining, scan_rows=cp["scan_rows"],
                 applied_files=cp["applied_files"],

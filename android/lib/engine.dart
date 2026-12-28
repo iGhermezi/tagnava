@@ -643,11 +643,12 @@ Future<List<int>> _httpGetBytes(String url, {int timeoutSec = 20}) async {
 }
 
 class Searcher {
+  bool online;
   String? cacheFile;
   Map<String, dynamic> cache = {};
   DateTime? _lastMb;
 
-  Searcher({this.cacheFile}) {
+  Searcher({this.cacheFile, this.online = true}) {
     final f = cacheFile;
     if (f != null) {
       final file = File(f);
@@ -678,6 +679,7 @@ class Searcher {
     if (cache.containsKey(url)) {
       return (_asMap(cache[url]), true);
     }
+    if (!online) return ({'_error': 'offline'}, false);
     Map<String, dynamic> data;
     try {
       final bytes = await _httpGetBytes(url, timeoutSec: timeoutSec);
