@@ -40,3 +40,6 @@ key.properties
 .DS_Store
 Thumbs.db
 .vscode/
+
+desktop/mood_cache.json
+desktop/mood_image_cache/
