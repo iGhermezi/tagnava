@@ -7,7 +7,10 @@ import android.content.Intent;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Environment;
+import android.provider.MediaStore;
 import android.provider.Settings;
+import android.database.Cursor;
+import android.webkit.MimeTypeMap;
 import io.flutter.embedding.android.FlutterActivity;
 import io.flutter.embedding.engine.FlutterEngine;
 import io.flutter.plugin.common.MethodChannel;
@@ -101,6 +104,42 @@ public class MainActivity extends FlutterActivity {
                         startActivity(intent);
                     } catch (Exception ignored) {}
                     result.success(null);
+                } else if (call.method.equals("openAudio")) {
+                    // پخش با پخش‌کننده‌ی سیستم: اول URI مدیااستور،
+                    // نشد URI اسناد حافظه‌ی اصلی (مثل openFolder).
+                    boolean ok = false;
+                    try {
+                        String path = (String) call.argument("path");
+                        Uri uri = null;
+                        try (Cursor c = getContentResolver().query(
+                                MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,
+                                new String[]{MediaStore.Audio.Media._ID},
+                                MediaStore.Audio.Media.DATA + "=?",
+                                new String[]{path}, null)) {
+                            if (c != null && c.moveToFirst()) {
+                                uri = Uri.withAppendedPath(
+                                    MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,
+                                    String.valueOf(c.getLong(0)));
+                            }
+                        } catch (Exception ignored) {}
+                        if (uri == null && path.startsWith("/storage/emulated/0/")) {
+                            String rel = path.substring("/storage/emulated/0/".length());
+                            uri = Uri.parse(
+                                "content://com.android.externalstorage.documents/document/primary%3A"
+                                + Uri.encode(rel));
+                        }
+                        if (uri != null) {
+                            String ext = MimeTypeMap.getFileExtensionFromUrl(path);
+                            String mime = ext == null ? null
+                                : MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext.toLowerCase());
+                            Intent intent = new Intent(Intent.ACTION_VIEW);
+                            intent.setDataAndType(uri, mime != null ? mime : "audio/*");
+                            intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                            startActivity(intent);
+                            ok = true;
+                        }
+                    } catch (Exception ignored) {}
+                    result.success(ok);
                 } else if (call.method.equals("scanMedia")) {
                     // به اندروید خبر بده فایل‌ها عوض/جابه‌جا شدن تا Samsung Music ببینتشون
                     List<String> paths = call.argument("paths");

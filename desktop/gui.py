@@ -228,7 +228,7 @@ LINE = "rgba(255,255,255,0.16)"
 GOLD = "#e8b34b"
 CREAM = "#f7ead2"
 MUTED = "#b8a6a0"
-APP_VERSION = "1.3.1"
+APP_VERSION = "1.4.0"
 REPO_URL = "https://github.com/iGhermezi/tagnava"
 SUPPORT_EMAIL = "tagnava@muse.ai"
 CARD_NUMBER = "6219861992194471"
@@ -380,6 +380,20 @@ QLabel#tasteSummary {{ color: #e6cfc4; font-size: 15px; }}
 QLabel#tasteHead {{ font-size: 15px; font-weight: 800; color: #fff7e8; }}
 QLabel#tasteRow {{ color: #f5efe9; font-size: 13.5px; }}
 QLabel#tastePct {{ color: #b8a6a0; font-size: 12.5px; }}
+QPushButton#moodChip {{ padding: 9px 20px; border-radius: 20px;
+    font-size: 14px; font-weight: 600; }}
+QPushButton#moodChip:checked {{ color: #2a1c04; font-weight: 800;
+    background: qlineargradient(x1:0,y1:0,x2:0,y2:1,
+        stop:0 #f2c96b, stop:1 #d99a2b);
+    border: 1px solid rgba(255,240,200,0.5); }}
+QFrame#moodRow {{ background: rgba(255,255,255,0.045);
+    border: 1px solid rgba(255,255,255,0.10); border-radius: 14px; }}
+QFrame#moodRow:hover {{ background: rgba(255,240,215,0.09);
+    border-color: rgba(232,179,75,0.55); }}
+QLabel#moodSongTitle {{ color: #f5efe9; font-size: 14.5px;
+    font-weight: 700; }}
+QLabel#moodSongArtist {{ color: #b8a6a0; font-size: 12.5px; }}
+QLabel#moodNote {{ color: #e6cfc4; font-size: 13.5px; }}
 QPushButton#danger:hover {{ background: rgba(251,122,147,0.12);
                             border-color: rgba(251,122,147,0.8); }}
 """
@@ -1538,6 +1552,7 @@ class SettingsPanel(QFrame):
             return btn
 
         row("♥", "سلیقه‌ی من", "taste")
+        row("✦", "حال‌وهوا", "mood")
         row("↺", "بازگردانی از بکاپ", "restore")
         self.theme_check = QCheckBox()
         self.theme_check.toggled.connect(
@@ -1610,7 +1625,7 @@ class SettingsPanel(QFrame):
 
 
 class TasteWorker(QThread):
-    done = Signal(dict)
+    done = Signal(dict, list)  # آمار سلیقه، آهنگ‌های اصلاح‌شده
     progress = Signal(int, int)
 
     def __init__(self, folders, online):
@@ -1637,7 +1652,160 @@ class TasteWorker(QThread):
                 progress=self._progress)
         except Exception:
             songs = []
-        self.done.emit(engine.compute_taste(songs))
+        self.done.emit(engine.compute_taste(songs), songs)
+
+
+class MoodRowFrame(QFrame):
+    """ردیف کلیک‌پذیر آهنگ در صفحه‌ی حال‌وهوا."""
+    clicked = Signal()
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setObjectName("moodRow")
+        self.setCursor(Qt.PointingHandCursor)
+
+    def mousePressEvent(self, event):
+        if event.button() == Qt.LeftButton:
+            self.clicked.emit()
+            event.accept()
+            return
+        super().mousePressEvent(event)
+
+
+class MoodWorker(QThread):
+    """حال‌وهوا در نخ جدا: اول نتیجه‌ی کتابخانه‌ی خود کاربر فوری
+    می‌آید (local_ready)، بعد کشف تازه‌ی Deezer (done).
+
+    داده‌ی اصلاح‌شده از اسکن/سلیقه دوباره استفاده می‌شود و کتابخانه
+    اسکن نمی‌شود؛ فقط اگر هیچ داده‌ای در حافظه نباشد، خواندن از
+    read_taste_songs با کش جست‌وجوی موجود انجام می‌شود. به Deezer
+    فقط اسم حداکثر ۵ خواننده‌ی برتر می‌رود.
+    """
+    progress = Signal(int, int)
+    local_ready = Signal(dict)
+    done = Signal(dict)
+
+    def __init__(self, folders, mood, online, songs=None,
+                 song_offset=0, artist_offset=0, bypass_cache=False):
+        super().__init__()
+        self.folders = list(folders)
+        self.mood = mood
+        self.online = online
+        self.songs = songs
+        self.song_offset = song_offset
+        self.artist_offset = artist_offset
+        self.bypass_cache = bypass_cache
+        self._cancelled = False
+
+    def cancel(self):
+        self._cancelled = True
+
+    def _progress(self, done, total):
+        if self._cancelled:
+            raise InterruptedError
+        self.progress.emit(done, total)
+
+    @staticmethod
+    def _fetch_image_cached(url):
+        """عکس (کاور/پروفایل خواننده) با کش دیسکی هفت‌روزه؛ خطا یا
+        داده‌ی غیرعکس یعنی None و کاشی حرف اول نشان داده می‌شود."""
+        if not url:
+            return None
+        cache_dir = BASE / "mood_image_cache"
+        key = hashlib.sha1(url.encode("utf-8")).hexdigest()
+        cached = cache_dir / key
+        try:
+            if cached.exists() and \
+                    time.time() - cached.stat().st_mtime < 7 * 86400:
+                data = cached.read_bytes()
+                if data[:3] == b"\xff\xd8\xff" or \
+                        data[:8] == b"\x89PNG\r\n\x1a\n":
+                    return data
+        except Exception:
+            pass
+        try:
+            req = urllib.request.Request(
+                url, headers={"User-Agent": "TagNava/1.4"})
+            with urllib.request.urlopen(req, timeout=5) as resp:
+                data = resp.read()
+            if not (data[:3] == b"\xff\xd8\xff" or
+                    data[:8] == b"\x89PNG\r\n\x1a\n"):
+                return None
+            try:
+                cache_dir.mkdir(parents=True, exist_ok=True)
+                tmp = cached.with_name(f"{key}.{os.getpid()}.tmp")
+                tmp.write_bytes(data)
+                os.replace(tmp, cached)
+            except Exception:
+                pass  # کش نباید عکس را بشکند
+            return data
+        except Exception:
+            return None
+
+    def _image_rows(self, items, url_key):
+        """عکس چند ردیف موازی (تایم‌اوت کوتاه) با کش دیسکی."""
+        from concurrent.futures import ThreadPoolExecutor
+        if not items:
+            return []
+        with ThreadPoolExecutor(max_workers=min(8, len(items))) as pool:
+            datas = list(pool.map(
+                lambda item: self._fetch_image_cached(
+                    item.get(url_key) or ""), items))
+        return [{**item, "cover_data": data}
+                for item, data in zip(items, datas)]
+
+    def _discovery_rows(self, tracks):
+        return self._image_rows(tracks, "cover")
+
+    def run(self):
+        songs = self.songs
+        try:
+            if songs is None:
+                # هیچ داده‌ی اسکن/سلیقه‌ای در حافظه نیست: خواندن با
+                # کش جست‌وجوی موجود (شناسایی تازه فقط برای کش‌نشده‌ها)
+                searcher = engine.Searcher(
+                    BASE / "search_cache.json", online=self.online)
+                songs = engine.read_taste_songs(
+                    self.folders, searcher=searcher,
+                    progress=self._progress)
+            engine.fill_song_lyrics(songs)
+        except InterruptedError:
+            return
+        except Exception:
+            songs = songs or []
+        if self._cancelled:
+            return
+        result = {"mood": self.mood, "local": [], "local_artists": [],
+                  "discoveries": [], "related_artists": [],
+                  "online": self.online, "loading_online": self.online,
+                  "songs": songs, "error": ""}
+        # بخش محلی همین حالا نشان داده می‌شود؛ آنلاین بعدش می‌رسد
+        self.local_ready.emit(dict(result))
+        if not self.online or self._cancelled:
+            result["loading_online"] = False
+            if not self._cancelled:
+                self.done.emit(result)
+            return
+        try:
+            seeds = engine.top_mood_artists(songs, self.mood, limit=5)
+            found = engine.fetch_mood_discoveries(
+                seeds, songs, self.mood,
+                cache_file=BASE / "mood_cache.json", online=True,
+                offset=self.song_offset, bypass_cache=self.bypass_cache,
+                artist_offset=self.artist_offset)
+            result["discoveries"] = self._discovery_rows(
+                found.get("tracks") or [])
+            related = []
+            for item in found.get("related_artists") or []:
+                related.append(item if isinstance(item, dict)
+                               else {"name": item, "picture": ""})
+            result["related_artists"] = self._image_rows(
+                related, "picture")
+        except Exception:
+            result["error"] = "کشف تازه نشد؛ اتصال اینترنت را چک کن."
+        result["loading_online"] = False
+        if not self._cancelled:
+            self.done.emit(result)
 
 
 class UpdateWorker(QThread):
@@ -1699,7 +1867,19 @@ class MainWindow(QMainWindow):
         self.row_checks = []    # چک‌باکس هر ردیف جدول (یا None)
         self.apply_worker = None
         self._taste_worker = None
+        self._mood_worker = None
         self._update_worker = None
+        # کش در حافظه: داده‌ی اصلاح‌شده‌ی اسکن/سلیقه و نتیجه‌ی
+        # حال‌وهوا، تا صفحه بدون اسکن دوباره و فوری باز شود
+        self._library_songs = None
+        self._library_sig = None
+        self._scan_sig = None
+        self._mood_results = {}
+        self._mood_selected = "all"
+        self._mood_song_offset = 0
+        self._mood_artist_offset = 0
+        self._mood_generation = 0
+        self._mood_consent_declined = False
         self.apply_queue = []       # ردیف‌های در حال اعمال
         self.queue_widgets = []     # ویجت هر ردیف صف
         self.apply_done_count = 0
@@ -1721,6 +1901,7 @@ class MainWindow(QMainWindow):
         layout.setSpacing(0)
         self.settings_panel = SettingsPanel(root, {
             "taste": self._open_taste,
+            "mood": self._open_mood,
             "restore": self.restore,
             "theme": lambda v: self.apply_theme(v, save=True),
             "settings": self._open_settings,
@@ -1747,8 +1928,11 @@ class MainWindow(QMainWindow):
         _qs = QSettings("iGhermezi", "TagNava")
         self.online_search = _qs.value(
             "privacy/online_search", True, type=bool)
+        # v2: از ۱٫۴٫۰ اسم خواننده برای پیشنهاد حال‌وهوا به Deezer
+        # هم می‌رود؛ پذیرش قدیمی آن را پوشش نمی‌دهد و دوباره پرسیده
+        # می‌شود.
         self._disclosure_accepted = _qs.value(
-            "privacy/disclosure_accepted", False, type=bool)
+            "privacy/disclosure_accepted_v2", False, type=bool)
         self._clock = AnimationClock.instance()
         self._clock.set_mode("idle")
         self._clock.start()
@@ -1839,7 +2023,8 @@ class MainWindow(QMainWindow):
         def _cleanup(w=worker):
             self._threads.discard(w)
             for attr in ("worker", "cover_worker", "apply_worker",
-                         "_taste_worker", "_update_worker"):
+                         "_taste_worker", "_mood_worker",
+                         "_update_worker"):
                 if getattr(self, attr, None) is w:
                     setattr(self, attr, None)
             w.deleteLater()
@@ -2178,6 +2363,8 @@ class MainWindow(QMainWindow):
         self.stack.addWidget(self.done_page)
         self.taste_page = self._taste_page()
         self.stack.addWidget(self.taste_page)
+        self.mood_page = self._mood_page()
+        self.stack.addWidget(self.mood_page)
         self.settings_page = self._settings_page()
         self.stack.addWidget(self.settings_page)
 
@@ -2378,12 +2565,14 @@ class MainWindow(QMainWindow):
             self._message("پوشه پیدا نشد؛ اول پوشه‌ی موزیک را انتخاب کن.")
             return
         self.folders.append(folder)
+        self._invalidate_library_cache()
         self._refresh_folders_ui()
         self._refresh_restore_visibility()
 
     def _remove_folder(self, folder):
         if folder in self.folders:
             self.folders.remove(folder)
+            self._invalidate_library_cache()
             self._refresh_folders_ui()
             self._refresh_restore_visibility()
 
@@ -2630,6 +2819,12 @@ class MainWindow(QMainWindow):
         return wrap
 
     def _back_from_taste(self):
+        # برگشت از صفحه‌های سایدبار: هیرو و دکمه‌ها برمی‌گردند
+        self.hero_card.setVisible(True)
+        self.actions_row.setVisible(True)
+        if getattr(self, "_summary_was_visible", None) is not None:
+            self.summary_panel.setVisible(self._summary_was_visible)
+            self._summary_was_visible = None
         if self.rows:
             self._show_page(self.table)
         else:
@@ -2654,10 +2849,11 @@ class MainWindow(QMainWindow):
                 self.taste_summary.setText(
                     f"در حال شناسایی آهنگ‌ها… {fa_num(d)} از {fa_num(t)}")
                 if g == self._taste_generation else None)
+        sig = tuple(self.folders)
         self._taste_worker.done.connect(
-            lambda stats, g=generation:
-                self._render_taste(stats) if g == self._taste_generation
-                else None)
+            lambda stats, songs, g=generation, sig=sig:
+                self._on_taste_done(stats, songs, sig)
+                if g == self._taste_generation else None)
         self._start(self._taste_worker)
 
     def _clear_taste_body(self):
@@ -2717,6 +2913,310 @@ class MainWindow(QMainWindow):
         self.taste_layout.addStretch(1)
 
 
+    def _invalidate_library_cache(self):
+        self._library_songs = None
+        self._library_sig = None
+        self._mood_results.clear()
+
+    def _on_taste_done(self, stats, songs, sig):
+        # داده‌ی اصلاح‌شده‌ی سلیقه برای حال‌وهوا می‌ماند تا کتابخانه
+        # دوباره خوانده/شناسایی نشود
+        if sig == tuple(self.folders):
+            self._library_songs = songs
+            self._library_sig = sig
+        self._render_taste(stats)
+
+    # ---------------------------------------------------------- حال‌وهوا
+    def _mood_page(self):
+        wrap = QWidget()
+        box = QVBoxLayout(wrap)
+        box.setContentsMargins(24, 18, 24, 18)
+        box.setSpacing(12)
+        head = QHBoxLayout()
+        title = QLabel("حال‌وهوا")
+        title.setObjectName("tasteTitle")
+        head.addWidget(title)
+        head.addStretch(1)
+        back = QPushButton("بازگشت")
+        back.setCursor(Qt.PointingHandCursor)
+        back.clicked.connect(self._back_from_taste)
+        head.addWidget(back)
+        box.addLayout(head)
+        chips = FlowLayout(spacing=8)
+        self.mood_chips = {}
+        for mood in engine.MOOD_CHIPS:
+            chip = QPushButton(engine.MOOD_LABELS[mood])
+            chip.setObjectName("moodChip")
+            chip.setCheckable(True)
+            chip.setCursor(Qt.PointingHandCursor)
+            chip.clicked.connect(
+                lambda _c=False, m=mood: self._select_mood(m))
+            self.mood_chips[mood] = chip
+            chips.addWidget(chip)
+        box.addLayout(chips)
+        self.mood_summary = QLabel("")
+        self.mood_summary.setObjectName("tasteSummary")
+        self.mood_summary.setWordWrap(True)
+        box.addWidget(self.mood_summary)
+        self.mood_progress = ShimmerProgressBar()
+        self.mood_progress.setFixedHeight(10)
+        self.mood_progress.setRange(0, 0)  # نامعین تا نتیجه برسد
+        self.mood_progress.setVisible(False)
+        box.addWidget(self.mood_progress)
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QFrame.NoFrame)
+        self.mood_body = QWidget()
+        self.mood_layout = QVBoxLayout(self.mood_body)
+        self.mood_layout.setContentsMargins(0, 0, 0, 0)
+        self.mood_layout.setSpacing(14)
+        scroll.setWidget(self.mood_body)
+        box.addWidget(scroll, 1)
+        return wrap
+
+    def _open_mood(self):
+        # لیست حال‌وهوا بلند است؛ هیرو/خلاصه/دکمه‌ها موقت کنار
+        # می‌روند تا هر دو بخش در یک نگاه دیده شوند
+        self._summary_was_visible = self.summary_panel.isVisible()
+        self.hero_card.setVisible(False)
+        self.summary_panel.setVisible(False)
+        self.actions_row.setVisible(False)
+        self._show_page(self.mood_page)
+        self._select_mood(self._mood_selected)
+
+    def _select_mood(self, mood):
+        self._mood_selected = mood
+        self._mood_song_offset = 0
+        self._mood_artist_offset = 0
+        for key, chip in self.mood_chips.items():
+            chip.setChecked(key == mood)
+        self._load_mood(mood)
+
+    def _load_mood(self, mood, bypass_cache=False):
+        self._mood_generation += 1
+        generation = self._mood_generation
+        if _worker_running(getattr(self, "_mood_worker", None)):
+            self._mood_worker.cancel()
+        self._clear_mood_body()
+        if not self.folders:
+            self.mood_progress.setVisible(False)
+            self.mood_summary.setText("اول پوشه‌ی آهنگ‌ها را انتخاب کن")
+            return
+        # آنلاین فقط با سوییچ روشن و پذیرش قوانین؛ ردکردن در همین
+        # جلسه دوباره پرسیده نمی‌شود و بخش محلی تنها می‌ماند
+        online = False
+        if self.online_search and not self._mood_consent_declined:
+            online = self._ensure_online_consent()
+            if not online:
+                self._mood_consent_declined = True
+        sig = tuple(self.folders)
+        cached = None if bypass_cache else self._mood_results.get(
+            (sig, mood, online, self._mood_song_offset,
+             self._mood_artist_offset))
+        if cached is not None:
+            # بازکردن دوباره فوری است؛ نه اسکن، نه شبکه
+            self.mood_progress.setVisible(False)
+            self._render_mood(cached)
+            return
+        # داده‌ی اصلاح‌شده‌ی اسکن/سلیقه از حافظه؛ وگرنه ورکر با کش
+        # جست‌وجوی موجود می‌خواند (کتابخانه از نو شناسایی نمی‌شود)
+        songs = None
+        if self._library_sig == sig and self._library_songs is not None:
+            songs = self._library_songs
+        elif self.rows and self._scan_sig == sig:
+            songs = engine.songs_from_scan_rows(self.rows)
+            self._library_songs, self._library_sig = songs, sig
+        self.mood_summary.setText("در حال پیدا کردن آهنگ‌ها…")
+        self.mood_progress.setVisible(True)
+        self._mood_worker = MoodWorker(
+            list(self.folders), mood, online, songs=songs,
+            song_offset=self._mood_song_offset,
+            artist_offset=self._mood_artist_offset,
+            bypass_cache=bypass_cache)
+        self._mood_worker.progress.connect(
+            lambda d, t, g=generation:
+                self.mood_summary.setText(
+                    f"در حال شناسایی آهنگ‌ها… {fa_num(d)} از {fa_num(t)}")
+                if g == self._mood_generation else None)
+        self._mood_worker.local_ready.connect(
+            lambda result, g=generation:
+                self._on_mood_local(result, sig)
+                if g == self._mood_generation else None)
+        self._mood_worker.done.connect(
+            lambda result, g=generation:
+                self._on_mood_done(result, sig, online)
+                if g == self._mood_generation else None)
+        self._start(self._mood_worker)
+
+    def _on_mood_local(self, result, sig):
+        # بخش محلی فوری؛ کشف تازه هنوز در راه است
+        if sig == tuple(self.folders) and result.get("songs") is not None:
+            self._library_songs = result["songs"]
+            self._library_sig = sig
+        self._render_mood(result)
+
+    def _on_mood_done(self, result, sig, online):
+        self.mood_progress.setVisible(False)
+        if sig == tuple(self.folders):
+            if result.get("songs") is not None:
+                self._library_songs = result["songs"]
+                self._library_sig = sig
+            stored = {k: v for k, v in result.items() if k != "songs"}
+            self._mood_results[(sig, result["mood"], online,
+                                self._mood_song_offset,
+                                self._mood_artist_offset)] = stored
+        self._render_mood(result)
+
+    def _clear_mood_body(self):
+        while self.mood_layout.count():
+            item = self.mood_layout.takeAt(0)
+            widget = item.widget()
+            if widget:
+                widget.hide()
+                widget.setParent(None)
+                widget.deleteLater()
+
+    def _mood_song_row(self, title, artist, cover_data, on_click):
+        row = MoodRowFrame()
+        lay = QHBoxLayout(row)
+        lay.setContentsMargins(12, 8, 12, 8)
+        lay.setSpacing(12)
+        tile = QLabel()
+        tile.setFixedSize(52, 52)
+        pix = rounded_cover(cover_data, 52) if cover_data else None
+        tile.setPixmap(pix if pix is not None
+                       else cover_tile(title or artist or "♪", 52))
+        lay.addWidget(tile)
+        texts = QVBoxLayout()
+        texts.setSpacing(2)
+        title_lab = QLabel(title)
+        title_lab.setObjectName("moodSongTitle")
+        title_lab.setAlignment(
+            Qt.AlignRight | Qt.AlignAbsolute | Qt.AlignVCenter)
+        title_lab.setToolTip(title)
+        texts.addWidget(title_lab)
+        artist_lab = QLabel(artist)
+        artist_lab.setObjectName("moodSongArtist")
+        artist_lab.setAlignment(
+            Qt.AlignRight | Qt.AlignAbsolute | Qt.AlignVCenter)
+        artist_lab.setToolTip(artist)
+        texts.addWidget(artist_lab)
+        lay.addLayout(texts, 1)
+        for widget in row.findChildren(QWidget):
+            widget.setAttribute(Qt.WA_TransparentForMouseEvents)
+        row.clicked.connect(on_click)
+        return row
+
+
+    def _choose_mood_link(self, deezer_url, spotify_query):
+        """همیشه بپرس دیزر یا اسپاتیفای؛ انتخاب یاد گرفته نمی‌شود."""
+        box = QMessageBox(self)
+        box.setLayoutDirection(Qt.RightToLeft)
+        box.setWindowTitle("باز کردن در")
+        box.setText("کجا باز شود؟")
+        deezer_btn = box.addButton("دیزر", QMessageBox.ActionRole)
+        spotify_btn = box.addButton("اسپاتیفای", QMessageBox.ActionRole)
+        box.addButton("انصراف", QMessageBox.RejectRole)
+        if not (deezer_url or "").startswith("http"):
+            deezer_btn.setEnabled(False)
+        box.exec()
+        clicked = box.clickedButton()
+        if clicked is deezer_btn:
+            QDesktopServices.openUrl(QUrl(deezer_url))
+        elif clicked is spotify_btn:
+            QDesktopServices.openUrl(
+                QUrl(engine.spotify_search_url(spotify_query)))
+
+    def _refresh_mood_list(self, which):
+        if which == "songs":
+            self._mood_song_offset += 5
+        else:
+            self._mood_artist_offset += 5
+        self._load_mood(self._mood_selected, bypass_cache=True)
+
+    def _mood_section(self, head, rows, empty_text, refresh=None):
+        card = QFrame()
+        card.setObjectName("groupCard")
+        inner = QVBoxLayout(card)
+        inner.setContentsMargins(18, 12, 18, 12)
+        inner.setSpacing(8)
+        head_row = QHBoxLayout()
+        lab = QLabel(head)
+        lab.setObjectName("tasteHead")
+        head_row.addWidget(lab)
+        head_row.addStretch(1)
+        if refresh:
+            btn = QPushButton("تازه‌سازی")
+            btn.setObjectName("moodChip")
+            btn.setCursor(Qt.PointingHandCursor)
+            btn.clicked.connect(
+                lambda _c=False, w=refresh: self._refresh_mood_list(w))
+            head_row.addWidget(btn)
+        inner.addLayout(head_row)
+        if rows:
+            for row in rows:
+                inner.addWidget(row)
+        elif empty_text:
+            note = QLabel(empty_text)
+            note.setObjectName("moodNote")
+            note.setWordWrap(True)
+            inner.addWidget(note)
+        self.mood_layout.addWidget(card)
+        return inner
+
+    def _render_mood(self, result):
+        self._clear_mood_body()
+        mood = result.get("mood") or self._mood_selected
+        label = engine.MOOD_LABELS.get(mood, mood)
+        discoveries = result.get("discoveries") or []
+        if result.get("loading_online"):
+            self.mood_summary.setText(
+                f"حال‌وهوای {label} — کشف‌های تازه در راه‌اند…")
+            self.mood_progress.setVisible(True)
+        else:
+            self.mood_progress.setVisible(False)
+            self.mood_summary.setText(
+                f"حال‌وهوای {label} — فقط آهنگ و خواننده‌ی تازه.")
+        song_rows = [
+            self._mood_song_row(
+                track.get("title") or "", track.get("artist") or "",
+                track.get("cover_data"),
+                lambda url=track.get("link") or "",
+                       q=f"{track.get('artist') or ''} "
+                         f"{track.get('title') or ''}":
+                    self._choose_mood_link(url, q))
+            for track in discoveries]
+        empty = ("در حال پیدا کردن آهنگ‌ها…" if result.get("loading_online")
+                 else result.get("error")
+                 or "برای این حال‌وهوا آهنگی پیدا نشد.")
+        self._mood_section("آهنگ‌ها", song_rows, empty, refresh="songs")
+        artists, seen_artists = [], set()
+        for item in list(result.get("related_artists") or []):
+            if isinstance(item, str):
+                item = {"name": item, "cover_data": None}
+            name = item.get("name") or ""
+            if name and name not in seen_artists:
+                seen_artists.add(name)
+                artists.append(item)
+        artist_rows = [
+            self._mood_song_row(
+                item.get("name") or "", "", item.get("cover_data"),
+                lambda url=item.get("link") or "",
+                       q=item.get("name") or "":
+                    self._choose_mood_link(
+                        url if url.startswith(
+                            "https://www.deezer.com/artist/") else "", q))
+            for item in artists[:5]]
+        self._mood_section(
+            "خواننده‌ها", artist_rows,
+            "خواننده‌ای پیدا نشد." if not result.get("loading_online")
+            else "در حال پیدا کردن خواننده‌ها…", refresh="artists")
+        if not result.get("online") and not result.get("loading_online"):
+            note = QLabel("جستجوی آنلاین خاموش است؛ پیشنهاد تازه‌ای نیست.")
+            note.setObjectName("moodNote")
+            self.mood_layout.addWidget(note)
+        self.mood_layout.addStretch(1)
+
     def _set_online_search(self, value):
         self.online_search = bool(value)
         QSettings("iGhermezi", "TagNava").setValue(
@@ -2729,7 +3229,11 @@ class MainWindow(QMainWindow):
         rules = (
             "برای پیدا کردن تگ درست، اسم خواننده و اسم آهنگ به iTunes و "
             "MusicBrainz و Cover Art Archive و LRCLIB فرستاده می‌شود. "
-            "مثل هر درخواست اینترنتی، آدرس IP دستگاهت را هم می‌بینند.\n\n"
+            "برای پیشنهادهای «حال‌وهوا» هم اسم خواننده‌های برترت و "
+            "اسم آهنگ‌ها ممکن است به Deezer فرستاده شود تا "
+            "خواننده‌های مشابه و آهنگ‌هایشان پیدا شود. مثل هر "
+            "درخواست اینترنتی، آدرس IP دستگاهت را هم "
+            "می‌بینند.\n\n"
             "حساب کاربری و آمار و ردیاب نداریم و فایل آهنگت جایی "
             "فرستاده نمی‌شود.\n\n"
             "جستجوی آنلاین را هر وقت خواستی از تنظیمات خاموش کن؛ "
@@ -2759,7 +3263,7 @@ class MainWindow(QMainWindow):
             break
         self._disclosure_accepted = True
         QSettings("iGhermezi", "TagNava").setValue(
-            "privacy/disclosure_accepted", True)
+            "privacy/disclosure_accepted_v2", True)
         return True
 
     def _ask_resume(self):
@@ -2834,6 +3338,7 @@ class MainWindow(QMainWindow):
                        self.nav_restore_item):
             if widget is not None:
                 widget.setVisible(False)
+        self._scan_sig = tuple(self.folders)
         self._set_busy(True)
         self.progress.setVisible(True)
         self._show_page(self.empty_page)
@@ -2866,6 +3371,11 @@ class MainWindow(QMainWindow):
 
     def _on_scan_done(self, rows):
         self.rows = rows
+        # داده‌ی اصلاح‌شده‌ی همین اسکن خوراک حال‌وهوا می‌شود؛
+        # کتابخانه برای آن صفحه دوباره اسکن نمی‌شود.
+        self._library_songs = engine.songs_from_scan_rows(rows)
+        self._library_sig = self._scan_sig or tuple(self.folders)
+        self._mood_results.clear()
         if self.dup_toggle.isChecked():
             engine.detect_duplicates(self.rows)
         else:
@@ -3368,6 +3878,8 @@ class MainWindow(QMainWindow):
         self.update_summary()
 
     def _on_apply_done(self, result):
+        self._invalidate_library_cache()
+        self._scan_sig = None
         self._dot_timer.stop()
         self._set_busy(False)
         # وینیل روی صفحه‌ی پایان آرام‌آرام می‌ایستد

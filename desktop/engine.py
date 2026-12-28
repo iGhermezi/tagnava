@@ -14,6 +14,7 @@ import base64
 import difflib
 import hashlib
 import json
+import math
 import os
 import re
 import shutil
@@ -453,12 +454,15 @@ def read_taste_songs(folders, searcher=None, progress=None):
     songs = []
     for i, info in enumerate(infos):
         song = None
+        status = "unknown"
         if searcher is not None:
             try:
                 row = match_row(info, searcher)
             except Exception:
                 row = None
-            if row and row.get("status") in ("certain", "cleaned", "done") \
+            if row:
+                status = row.get("status") or "unknown"
+            if row and status in ("certain", "cleaned", "done") \
                     and row.get("proposal"):
                 p = row["proposal"]
                 song = {k: p.get(k) or ""
@@ -469,6 +473,21 @@ def read_taste_songs(folders, searcher=None, progress=None):
                     "title": title or unwrap(info.get("title")) or "",
                     "genre": clean_genre(info.get("genre")),
                     "year": clean_year(info.get("year"))}
+        # مسیر/متن داخل فایل برای «حال‌وهوا» لازم است (پخش فایل، کاور
+        # داخلی، امتیاز متن)؛ compute_taste این کلیدهای اضافه را نادیده
+        # می‌گیرد. متن سقف دارد تا کتابخانه‌ی بزرگ حافظه را پر نکند.
+        # وضعیت شناسایی برای حال‌وهوا: فقط certain/cleaned/done وارد
+        # تحلیل می‌شوند؛ unknown/uncertain/mix-skip کنار می‌روند.
+        song["status"] = status
+        song["path"] = info.get("path") or ""
+        song["format"] = info.get("format") or ""
+        song["lyrics"] = ""
+        if info.get("has_lyrics"):
+            try:
+                song["lyrics"] = (_extract_lyrics(
+                    info["path"], info.get("format")) or "")[:4000]
+            except Exception:
+                song["lyrics"] = ""
         songs.append(song)
         if progress:
             progress(i + 1, len(infos))
@@ -477,6 +496,989 @@ def read_taste_songs(folders, searcher=None, progress=None):
             searcher.save_cache()
         except Exception:
             pass
+    return songs
+
+
+# ---------------------------------------------------------------------------
+# حال‌وهوا: امتیاز آهنگ‌های خود کاربر + کشف تازه از Deezer.
+# امتیازدهی تابع خالص است (بدون شبکه/فایل) تا تست‌پذیر بماند؛ کشف تازه
+# فقط اسم خواننده‌های برتر را به Deezer می‌فرستد، نه فایل و نه حساب.
+# ---------------------------------------------------------------------------
+MOODS = ("happy", "sad", "love", "calm", "energy", "focus")
+MOOD_CHIPS = ("all",) + MOODS
+MOOD_LABELS = {"all": "همه", "happy": "شاد", "sad": "غمگین", "love": "عاشقانه",
+               "calm": "آرام", "energy": "پرانرژی", "focus": "تمرکز"}
+
+# کلیدواژه‌های سبک (genre) — وزن بیشتر از متن، چون سبک خلاصه‌ی حال است
+_MOOD_GENRE_WORDS = {
+    "happy": ["dance", "disco", "funk", "reggae", "ska",
+              "شاد", "رقصی", "شش و هشت", "بندری"],
+    "sad": ["blues", "ballad", "sad", "غمگین", "دلگیر"],
+    "love": ["romantic", "r&b", "rnb", "soul", "love", "عاشقانه"],
+    "calm": ["ambient", "acoustic", "chill", "lo-fi", "lofi", "jazz",
+             "classical", "easy listening", "آرام", "بی‌کلام", "بیکلام"],
+    "energy": ["rock", "metal", "punk", "edm", "electronic", "dance",
+               "hip-hop", "hip hop", "rap", "techno", "house",
+               "پرانرژی", "راک", "متال"],
+    "focus": ["instrumental", "ambient", "classical", "lo-fi", "lofi",
+              "study", "focus", "piano", "بی‌کلام", "بیکلام", "تمرکز"],
+}
+# کلیدواژه‌های متن/اسم آهنگ، فارسی + انگلیسی
+_MOOD_LYRIC_WORDS = {
+    "happy": ["happy", "joy", "dance", "dancing", "smile", "sunshine",
+              "party", "celebrate", "laugh", "شاد", "شادی", "خنده",
+              "رقص", "برقص", "خوشحال", "لبخند", "جشن", "بهار",
+              # عنوان‌های فینگلیش (Deezer اسم فارسی را لاتین می‌نویسد)
+              "shad", "shadi", "khandeh", "labkhand", "raqs", "raghs",
+              "jashn", "khoshhal", "bahar", "aroosi"],
+    "sad": ["sad", "cry", "crying", "tears", "lonely", "alone",
+            "goodbye", "broken", "pain", "sorrow", "غم", "غمگین",
+            "گریه", "اشک", "تنها", "تنهایی", "دلتنگ", "جدایی",
+            "خداحافظ", "درد", "شکسته", "بی‌تو", "رفتی",
+            "heartbreak", "gham", "ghamgin", "gerye", "ashk",
+            "tanha", "tanhayi", "deltang", "jodayi", "dard",
+            "hasrat", "khodahafez", "gerefteh", "soghoot",
+            "khasteh", "bikas", "gharib"],
+    "love": ["love", "heart", "kiss", "beloved", "darling", "forever",
+             "عشق", "عاشق", "عاشقانه", "دلبر", "قلبم", "دوستت دارم",
+             "بوسه", "یار", "معشوق", "نگار",
+             "eshgh", "ashegh", "asheghaneh", "booseh", "aghoosh",
+             "delbar", "mahboob", "negar", "majnoon"],
+    "calm": ["calm", "peace", "quiet", "breeze", "moonlight", "dream",
+             "آرام", "آرامش", "سکوت", "مهتاب", "نسیم", "خواب", "دریا",
+             "aram", "aramesh", "sokoot", "khab", "nasim",
+             "mahtab", "darya", "roya"],
+    "energy": ["fire", "wild", "run", "running", "power", "energy",
+               "tonight", "آتش", "انرژی", "بدو", "قدرت", "هیجان",
+               "طوفان", "جنگ", "atash", "parvaz", "ghodrat",
+               "hayajan", "zendeh"],
+    "focus": ["focus", "study", "concentration", "تمرکز", "مطالعه",
+              "tamarkoz"],
+}
+
+
+_MOOD_NORM_TABLE = str.maketrans({
+    "ي": "ی", "ك": "ک", "ة": "ه", "ؤ": "و", "إ": "ا", "أ": "ا",
+    "‌": " "})  # نیم‌فاصله هم فاصله می‌شود
+_MOOD_DIACRITICS_RE = re.compile(r"[ً-ٰٟ]")
+
+
+def _mood_norm(text):
+    """یکدست‌سازی برای مقایسه: حروف عربی/فارسی، نیم‌فاصله، اعراب."""
+    s = (text or "").lower().translate(_MOOD_NORM_TABLE)
+    return _MOOD_DIACRITICS_RE.sub("", s) if not s.isascii() else s
+
+
+def _norm_keywords(words):
+    """(واژه‌ی یکدست، نوع) — نوع: ۰ توکن لاتین، ۱ عبارت لاتین،
+    ۲ زیررشته‌ی فارسی. یک بار در بارگذاری ماژول ساخته می‌شود."""
+    out = []
+    for word in words:
+        w = _mood_norm(word)
+        if re.fullmatch(r"[a-z0-9&']+", w):
+            out.append((w, 0))
+        elif re.fullmatch(r"[a-z0-9&' -]+", w):
+            out.append((w, 1))
+        else:
+            out.append((w, 2))
+    return out
+
+
+_MOOD_GENRE_NORM = {m: _norm_keywords(w)
+                    for m, w in _MOOD_GENRE_WORDS.items()}
+_MOOD_LYRIC_NORM = {m: _norm_keywords(w)
+                    for m, w in _MOOD_LYRIC_WORDS.items()}
+
+
+_JUNK_TAG_RE = re.compile(
+    r"^(unknown( artist| album| title| track)?|various artists?|"
+    r"no artist|n/?a|none|null|artist|title|track ?\d*|\d+|"
+    r"untitled|new recording|audio|music|song|"
+    r"نامشخص|بدون نام|خواننده‌ی نامشخص|نامعلوم)$", re.I)
+# وضعیت‌هایی که داده‌ی اصلاح‌شده‌ی قابل اعتماد دارند
+MOOD_TRUSTED_STATUSES = ("certain", "cleaned", "done")
+
+
+def is_junk_tag(value):
+    """تگ آشغال: خالی، Unknown Artist، شماره‌ی ترک، اسم سایت دانلود
+    و مانند آن‌ها؛ چنین مقداری نه تحلیل می‌شود نه پیشنهاد."""
+    text = unwrap(value)
+    if not text or not any(ch.isalpha() for ch in text):
+        return True
+    if _JUNK_TAG_RE.fullmatch(text.strip()):
+        return True
+    if is_siteish(text):
+        return True
+    low = _mood_norm(text)
+    return any(w in low for w in ("download", "دانلود آهنگ",
+                                  "www.", "http", "t.me/"))
+
+
+def is_usable_song(song):
+    """خواننده و اسم واقعی و غیرآشغال دارد؟ (بدون توجه به وضعیت)"""
+    return bool(song) and not is_junk_tag(song.get("artist")) \
+        and not is_junk_tag(song.get("title")) \
+        and norm(song.get("artist")) != norm(song.get("title"))
+
+
+def mood_analysis_songs(songs):
+    """فقط آهنگ‌های اصلاح‌شده‌ی قطعی/تمیز/درست‌شده با تگ سالم وارد
+    تحلیل حال‌وهوا می‌شوند؛ unknown/uncertain/remix/mix و تگ آشغال
+    حذف‌اند. آهنگ بدون کلید status (داده‌ی دستی/تست) با تگ سالم
+    پذیرفته می‌شود؛ مسیرهای واقعی برنامه همیشه status دارند."""
+    out = []
+    for song in songs or []:
+        status = song.get("status")
+        if status is not None and status not in MOOD_TRUSTED_STATUSES:
+            continue
+        if is_usable_song(song):
+            out.append(song)
+    return out
+
+
+def _hits_norm(text, norm_words, token_counts=None):
+    """برخورد کلیدواژه‌های ازپیش‌یکدست‌شده: لاتین با مرز کلمه
+    (love داخل glove حساب نمی‌شود)، فارسی زیررشته‌ای. برای متن
+    بلند شمارش توکنی داده می‌شود تا هر واژه کل متن را نگردد."""
+    hits = 0
+    for w, kind in norm_words:
+        if kind == 0 and token_counts is not None:
+            hits += token_counts.get(w, 0)
+        elif kind == 2:
+            hits += text.count(w)
+        else:
+            hits += len(re.findall(
+                r"(?<![a-z0-9])" + re.escape(w) + r"(?![a-z0-9])", text))
+    return hits
+
+
+def _keyword_hits(text, words, token_counts=None):
+    return _hits_norm(text, _norm_keywords(words), token_counts)
+
+
+def mood_scores(genre, lyrics, title):
+    """امتیاز هر حال‌وهوا برای یک آهنگ: سبک ×۳، اسم ×۲، متن ×۱
+    (هر کلیدواژه‌ی متن حداکثر ۳ بار حساب می‌شود تا تکرار ترجیع‌بند
+    امتیاز را باد نکند). خروجی دیکشنری هر شش حال‌وهوا."""
+    from collections import Counter
+    genre_t = _mood_norm(genre)
+    lyrics_t = _mood_norm(lyrics)
+    title_t = _mood_norm(title)
+    token_counts = Counter(re.findall(r"[a-z0-9&']+", lyrics_t)) \
+        if lyrics_t else {}
+    scores = {}
+    for mood in MOODS:
+        score = 3 * _hits_norm(genre_t, _MOOD_GENRE_NORM[mood])
+        score += 2 * _hits_norm(title_t, _MOOD_LYRIC_NORM[mood])
+        for norm_word in _MOOD_LYRIC_NORM[mood]:
+            score += min(_hits_norm(lyrics_t, [norm_word],
+                                    token_counts), 3)
+        scores[mood] = score
+    return scores
+
+
+def _song_mood_scores(song):
+    """امتیازهای آهنگ با کش روی خود دیکشنری؛ تعویض چیپ حال‌وهوا
+    روی همان کتابخانه دوباره حساب نمی‌کند."""
+    cached = song.get("_mood_scores")
+    if cached is None:
+        cached = mood_scores(song.get("genre"), song.get("lyrics"),
+                             song.get("title"))
+        song["_mood_scores"] = cached
+    return cached
+
+
+_MOOD_OPPOSITE = {"happy": "sad", "sad": "happy",
+                  "calm": "energy", "energy": "calm"}
+
+
+def mood_net_score(scores, mood):
+    """امتیاز خالص یک حال‌وهوا: امتیاز خودش منهای حالِ مخالفش
+    (شاد↔غمگین، آرام↔پرانرژی). آهنگی که نشانه‌ی غمگینش بیشتر از
+    شادش است، در لیست شاد نمی‌آید؛ چندحالِ واقعی (عاشقانه+شاد)
+    چون مخالف هم نیستند، هر دو می‌مانند."""
+    return scores.get(mood, 0) - scores.get(
+        _MOOD_OPPOSITE.get(mood, ""), 0)
+
+
+def _window(items, limit, offset):
+    """پنجره‌ی چرخشی لیست کوتاه؛ تازه‌سازی یعنی پنجره‌ی بعدی."""
+    if not items:
+        return []
+    start = (offset or 0) % len(items)
+    return [items[(start + i) % len(items)]
+            for i in range(min(limit, len(items)))]
+
+
+# جداکننده‌های همکاری خواننده‌ها: feat/ft/featuring قطعی است؛
+# & و ویرگول و x هم در اسم‌های همکاری رایج‌اند.
+_COLLAB_SPLIT_RE = re.compile(
+    r"\s*(?:,|&)\s*|\s+(?:feat\.?|ft\.?|featuring)\s*|"
+    r"\s+(?:with|vs\.?|x|and)\s+", re.I)
+_FEAT_SPLIT_RE = re.compile(
+    r"\b(?:feat\.?|ft\.?|featuring)\b", re.I)
+
+
+def _artist_parts(artist):
+    """بخش‌های اسم خواننده‌ی همکاری: «A feat. B» و «A & B» هر دو
+    به [A, B] می‌شکنند؛ اسم تکی همان یک بخش است."""
+    text = re.sub(r"\([^)]*\)|\[[^\]]*\]", " ", artist or "")
+    parts = [p.strip(" -–—") for p in _COLLAB_SPLIT_RE.split(text)]
+    return [p for p in parts if p and not is_junk_tag(p)]
+
+
+def _primary_artist_key(artist):
+    parts = _artist_parts(artist)
+    return _mood_norm(norm(parts[0])) if parts else \
+        _mood_norm(norm(artist))
+
+
+def _seed_search_terms(seed):
+    """اسم‌هایی که برای یک خواننده‌ی برتر در Deezer جست‌وجو می‌شود:
+    همکاری feat/ft/featuring به خواننده‌هایش می‌شکند (اسم کامل
+    همکاری در Deezer معمولاً صفحه ندارد)؛ همکاری با &/ویرگول/x
+    هم اسم کامل و هم بخش‌ها را می‌گیرد، چون ممکن است اسم یک گروه
+    واقعی باشد (Earth, Wind & Fire)."""
+    seed = (seed or "").strip()
+    if not seed:
+        return []
+    parts = _artist_parts(seed)
+    if len(parts) < 2:
+        return [seed]
+    terms = parts if _FEAT_SPLIT_RE.search(seed) else [seed] + parts
+    out, seen = [], set()
+    for term in terms[:4]:
+        key = _mood_norm(norm(term))
+        if key and key not in seen:
+            seen.add(key)
+            out.append(term)
+    return out
+
+
+def _genre_tokens(genre):
+    return {_mood_norm(norm(tok)) for tok in
+            re.split(r"[,/;|]", genre or "") if norm(tok)}
+
+
+def rank_mood_songs(songs, mood, limit=20, offset=0):
+    """آهنگ‌های خود کاربر برای یک حال‌وهوا، لایه‌ای تا limit پر
+    می‌شود: اول قوی‌ها (امتیاز خالص مثبت)، بعد خنثی‌هایی که
+    خواننده/سبکشان به قوی‌ها می‌خورد (نزدیکی)، بعد خنثی‌های دیگر
+    (خالص صفر و بدون نشانه‌ی قویِ حال مخالف). آهنگ با خالص منفی
+    هرگز نمی‌آید. «همه» یعنی همه‌ی آهنگ‌های سالم. تکراریِ
+    خواننده+اسم یکی می‌شود؛ offset پنجره‌ی تازه‌سازی است."""
+    entries, seen = [], set()
+    for song in mood_analysis_songs(songs):
+        key = normalize_track_key(song.get("artist"), song.get("title"))
+        if key in seen:
+            continue
+        seen.add(key)
+        scores = _song_mood_scores(song)
+        entries.append((song, scores))
+    if mood == "all":
+        ranked = [{**song, "mood_score": sum(scores.values())}
+                  for song, scores in entries]
+        ranked.sort(key=lambda s: (-s["mood_score"],
+                                   (s.get("artist") or "").lower(),
+                                   (s.get("title") or "").lower()))
+        return _window(ranked, limit, offset)
+    opposite = _MOOD_OPPOSITE.get(mood, "")
+    strong, neutral = [], []
+    strong_artists, strong_genres = set(), set()
+    artist_counts = {}
+    for song, scores in entries:
+        artist_key = _primary_artist_key(song.get("artist"))
+        artist_counts[artist_key] = artist_counts.get(artist_key, 0) + 1
+        net = mood_net_score(scores, mood)
+        if net > 0:
+            strong.append((song, scores, net))
+            strong_artists.add(artist_key)
+            strong_genres |= _genre_tokens(song.get("genre"))
+        elif net == 0 and scores.get(opposite, 0) < 2:
+            # خنثیِ قابل پرکردن؛ نشانه‌ی قوی مخالف (≥۲، یعنی دست‌کم
+            # یک کلیدواژه‌ی اسم/سبک مخالف) حتی با خالص صفر حذف است
+            neutral.append((song, scores, net))
+    strong.sort(key=lambda e: (-e[2], -e[1].get(mood, 0),
+                               (e[0].get("artist") or "").lower(),
+                               (e[0].get("title") or "").lower()))
+
+    def affinity(entry):
+        song, scores, _net = entry
+        score = 0
+        if _primary_artist_key(song.get("artist")) in strong_artists:
+            score += 3
+        if _genre_tokens(song.get("genre")) & strong_genres:
+            score += 2
+        if scores.get(mood, 0) > 0:
+            score += 1
+        return score
+
+    neutral.sort(key=lambda e: (
+        -affinity(e),
+        -artist_counts.get(_primary_artist_key(e[0].get("artist")), 0),
+        (e[0].get("artist") or "").lower(),
+        (e[0].get("title") or "").lower()))
+    ranked = [{**song, "mood_score": net}
+              for song, _scores, net in strong + neutral]
+    return _window(ranked, limit, offset)
+
+
+def top_mood_artists(songs, mood, limit=3):
+    """خواننده‌های برتر این حال‌وهوا تا limit پر می‌شوند: اول
+    آن‌هایی که آهنگ هم‌حال دارند (وزن امتیاز خالص)، بعد
+    پرتکرارترین خواننده‌های باقی‌مانده. شکل‌های مختلف یک اسم
+    (Ebi / EBI feat. X) یک خواننده حساب می‌شوند. فقط همین اسم‌ها
+    برای کشف تازه به Deezer می‌روند."""
+    groups = {}
+    for index, song in enumerate(mood_analysis_songs(songs)):
+        artist = (song.get("artist") or "").strip()
+        if not artist:
+            continue
+        key = _primary_artist_key(artist)
+        group = groups.setdefault(key, {
+            "names": {}, "count": 0, "weighted": 0, "first": index})
+        group["names"][artist] = group["names"].get(artist, 0) + 1
+        group["count"] += 1
+        if mood != "all":
+            group["weighted"] += max(
+                mood_net_score(_song_mood_scores(song), mood), 0)
+    ordered = sorted(
+        groups.values(),
+        key=lambda g: (-(g["weighted"] if mood != "all"
+                         else g["count"]),
+                       -g["count"], g["first"]))
+    # لایه‌ی اول هم‌حال‌ها، لایه‌ی دوم پرتکرارها؛ «همه» فقط فراوانی
+    if mood == "all":
+        chosen = ordered[:limit]
+    else:
+        chosen = ([g for g in ordered if g["weighted"] > 0]
+                  + [g for g in ordered if g["weighted"] == 0])[:limit]
+    return [max(g["names"].items(), key=lambda kv: kv[1])[0]
+            for g in chosen]
+
+
+# پسوندهای نسخه‌ی آهنگ؛ فقط در پرانتز/بعد از خط تیره/انتهای اسم
+# حذف می‌شوند تا «Live Forever» اسمش را از دست ندهد.
+_MOOD_VERSION_WORDS = (
+    r"live|remix|remaster(?:ed)?|acoustic|instrumental|karaoke|"
+    r"cover|radio edit|extended(?: mix)?|sped[ -]?up|slowed|reverb|"
+    r"bass[ -]?boosted|nightcore|piano version|version|edit|mix|"
+    r"single|album version|original(?: mix)?|demo|bonus track|"
+    r"explicit|clean")
+_MOOD_VERSION_RE = re.compile(
+    r"\b(?:" + _MOOD_VERSION_WORDS + r")\b", re.I)
+_MOOD_TITLE_SUFFIX_RE = re.compile(
+    r"[\s\-–—]+(?:" + _MOOD_VERSION_WORDS + r")"
+    r"(?:\s+\d{4})?\s*$", re.I)
+
+
+def _normalized_title_key(title):
+    """اسم یکدست آهنگ: feat/ft/featuring و پسوند نسخه (Live/Remix/
+    Remaster/...) حذف، نشانه‌گذاری و حروف عربی-فارسی یکدست.
+    پرانتزِ غیرنسخه‌ای (زیرعنوان واقعی) نگه داشته می‌شود."""
+    text = split_effect(title or "")[0]
+    text = re.sub(r"^\s*\d{1,3}\s*[\.\)\-]\s*", " ", text)
+
+    def bracket_sub(inner):
+        if _FEAT_SPLIT_RE.search(inner) or \
+                _MOOD_VERSION_RE.search(inner) or \
+                re.fullmatch(r"[\d\s]+", inner):
+            return " "
+        return f" {inner} "
+
+    text = re.sub(r"\(([^)]*)\)|\[([^\]]*)\]",
+                  lambda m: bracket_sub(m.group(1) or m.group(2) or ""),
+                  text)
+    # feat/ft/featuring تا انتهای اسم، با یا بدون خط تیره/نقطه
+    text = re.sub(r"[\s\-–—]*\b(?:feat\.?|ft\.?|featuring)\b.*$",
+                  " ", text, flags=re.I)
+    # «Song - Live» / «Song - 2011 Remaster»: پسوند خط‌تیره‌ای نسخه
+    for _ in range(3):
+        head, sep, tail = text.rpartition(" - ")
+        if not sep:
+            head, sep, tail = text.rpartition(" – ")
+        if sep and (_MOOD_VERSION_RE.search(tail)
+                    or re.fullmatch(r"\d{4}", tail.strip())):
+            text = head
+            continue
+        stripped = _MOOD_TITLE_SUFFIX_RE.sub("", text)
+        if stripped == text or not norm(stripped):
+            break
+        text = stripped
+    key = _mood_norm(norm(text))
+    return key or _mood_norm(norm(title))
+
+
+def normalize_track_key(artist, title):
+    """کلید یکدست «خواننده‌ی اصلی + اسم» برای تشخیص آهنگ داشته:
+    همکاری (feat/&/ویرگول/x)، پسوند نسخه، نشانه‌گذاری و حروف
+    عربی-فارسی حذف می‌شوند."""
+    return (_primary_artist_key(artist), _normalized_title_key(title))
+
+
+def owned_track_keys(songs):
+    return {normalize_track_key(s.get("artist"), s.get("title"))
+            for s in songs or [] if is_usable_song(s)}
+
+
+def _owned_index(songs):
+    """نمایه‌ی آهنگ‌های داشته برای حذف سریع از کشف‌ها: کلید
+    خواننده+اسم، اسم تنها، و فهرست برای شباهت املایی."""
+    keys, titles, entries = set(), set(), []
+    by_artist, by_title_token = {}, {}
+    for song in songs or []:
+        if not is_usable_song(song):
+            continue
+        key = normalize_track_key(song.get("artist"), song.get("title"))
+        keys.add(key)
+        if key[1]:
+            titles.add(key[1])
+        parts = {_mood_norm(norm(p))
+                 for p in _artist_parts(song.get("artist"))}
+        index = len(entries)
+        entries.append((parts or {key[0]}, key[1]))
+        for part in parts or {key[0]}:
+            by_artist.setdefault(part, []).append(index)
+        for token in set(key[1].split()):
+            by_title_token.setdefault(token, []).append(index)
+    return {"keys": keys, "titles": titles, "entries": entries,
+            "by_artist": by_artist, "by_title_token": by_title_token}
+
+
+def _is_owned(track, index, key=None):
+    if key is None:
+        key = normalize_track_key(track.get("artist"),
+                                  track.get("title"))
+    # داشته‌ی قطعی: همان خواننده+اسم، یا همان اسم با هر خواننده‌ای
+    # (نسخه‌ی خواننده‌ی دیگر/همکاری همان آهنگ حساب می‌شود)
+    if key in index["keys"] or (key[1] and key[1] in index["titles"]):
+        return True
+    parts = {_mood_norm(norm(p))
+             for p in _artist_parts(track.get("artist"))} or {key[0]}
+    # شباهت املایی فقط روی نامزدهای هم‌خواننده یا هم‌واژه‌ی اسم؛
+    # استخر بزرگ کشف × کل کتابخانه نباید مقایسه‌ی دوبه‌دو شود
+    candidate_indexes = set()
+    for part in parts:
+        candidate_indexes.update(index["by_artist"].get(part, ()))
+    for token in set(key[1].split()):
+        candidate_indexes.update(
+            index["by_title_token"].get(token, ()))
+    for entry_index in candidate_indexes:
+        owned_parts, owned_title = index["entries"][entry_index]
+        # هرس طول: شباهت ≥۰٫۹۲ با طول خیلی متفاوت ممکن نیست
+        if min(len(key[1]), len(owned_title)) < \
+                0.7 * max(len(key[1]), len(owned_title), 1):
+            continue
+        if sim(key[1], owned_title) >= 0.92 and any(
+                sim(part, owned_part) >= 0.9
+                for part in parts for owned_part in owned_parts):
+            return True
+    return False
+
+
+def filter_unowned(tracks, songs):
+    """آهنگ‌های Deezer که کاربر از قبل دارد حذف می‌شوند: کلید
+    یکدست‌شده‌ی خواننده+اسم، همان اسم یکدست با هر خواننده‌ای
+    (شامل شکل‌های feat/همکاری و پسوند نسخه)، یا شباهت بالا
+    (خواننده ≥۰٫۹ و اسم ≥۰٫۹۲) برای تفاوت املایی جزئی. ورودی
+    آشغال (خواننده/اسم خالی یا placeholder) هم دور ریخته می‌شود."""
+    index = _owned_index(songs)
+    return [track for track in tracks or []
+            if is_usable_song(track) and not _is_owned(track, index)]
+
+
+# --- Deezer (بدون کلید): پارس پاسخ‌ها تابع خالص، شبکه جدا و کش‌دار ---
+DEEZER_API = "https://api.deezer.com"
+
+
+def spotify_search_url(query):
+    """لینک جستجوی اسپاتیفای؛ برنامه‌اش را باز می‌کند وگرنه مرورگر."""
+    query = " ".join(str(query or "").split())
+    return "https://open.spotify.com/search/" + urllib.parse.quote(query)
+MOOD_CACHE_TTL = 7 * 24 * 3600  # کش کشف تازه: یک هفته
+
+
+def _deezer_items(data):
+    """لیست data پاسخ Deezer؛ هر شکل خراب دیگری یعنی خالی."""
+    items = (data or {}).get("data") if isinstance(data, dict) else None
+    return [i for i in items if isinstance(i, dict)] \
+        if isinstance(items, list) else []
+
+
+def _deezer_picture(item):
+    """عکس پروفایل خواننده از فیلدهای picture* پاسخ Deezer؛ فقط
+    لینک امن CDN خودش، وگرنه خالی (کاشی حرف اول می‌آید)."""
+    if not isinstance(item, dict):
+        return ""
+    for key in ("picture_medium", "picture_big", "picture",
+                "picture_xl", "picture_small"):
+        url = item.get(key) or ""
+        if isinstance(url, str) and url.startswith("https://") \
+                and "dzcdn.net" in url:
+            return url
+    return ""
+
+
+def parse_deezer_artist_search(data, query=""):
+    """پاسخ /search/artist -> {'id','name','picture'} یا None. ورودی آشغال رد
+    می‌شود و اگر اسم جست‌وجو معلوم باشد، نتیجه‌ی نامرتبط (شباهت
+    کمتر از ۰٫۵۵) پذیرفته نمی‌شود تا خواننده‌ی اشتباه پیشنهاد ندهد."""
+    best, best_sim = None, 0.0
+    for item in _deezer_items(data):
+        name = (item.get("name") or "").strip()
+        if not item.get("id") or is_junk_tag(name):
+            continue
+        score = sim(name, query) if query else 1.0
+        if score > best_sim:
+            best, best_sim = {"id": item["id"], "name": name,
+                          "picture": _deezer_picture(item)}, score
+    if best is None or (query and best_sim < 0.55):
+        return None
+    return best
+
+
+def parse_deezer_related(data):
+    """پاسخ /artist/<id>/related -> [{'id','name','picture'}] بدون آشغال و
+    بدون تکراری (یکدست‌شده)."""
+    out, seen = [], set()
+    for item in _deezer_items(data):
+        name = (item.get("name") or "").strip()
+        key = _mood_norm(norm(name))
+        if not item.get("id") or is_junk_tag(name) or key in seen:
+            continue
+        seen.add(key)
+        out.append({"id": item["id"], "name": name,
+                    "picture": _deezer_picture(item)})
+    return out
+
+
+def parse_deezer_top(data):
+    """پاسخ /artist/<id>/top -> [{'title','artist','cover','link',
+    'rank','genre','artist_picture'}] rank محبوبیت Deezer است (برای لایه‌ی ضعیف
+    کشف) و genre اگر در پاسخ باشد نگه داشته می‌شود. ورودی
+    آشغال/placeholder و تکراری حذف می‌شود؛ لینک غیر Deezer یعنی
+    ورودی جعلی و دور ریخته می‌شود، کاور مشکوک فقط پاک می‌شود."""
+    out, seen = [], set()
+    for item in _deezer_items(data):
+        title = (item.get("title") or "").strip()
+        artist = ((item.get("artist") if isinstance(
+            item.get("artist"), dict) else {}).get("name")
+                  or "").strip()
+        if not is_usable_song({"artist": artist, "title": title}):
+            continue
+        link = item.get("link") or ""
+        if link and not re.match(r"https?://(www\.)?deezer\.com/",
+                                 link):
+            continue
+        key = normalize_track_key(artist, title)
+        if key in seen:
+            continue
+        seen.add(key)
+        cover = (item.get("album") if isinstance(
+            item.get("album"), dict) else {}).get(
+                "cover_medium") or ""
+        if cover and "dzcdn.net" not in cover:
+            cover = ""
+        rank = item.get("rank")
+        genre = item.get("genre")
+        out.append({"title": title, "artist": artist,
+                    "cover": cover, "link": link,
+                    "artist_picture": _deezer_picture(
+                        item.get("artist")),
+                    "rank": int(rank) if isinstance(
+                        rank, (int, float)) and rank > 0 else 0,
+                    "genre": genre.strip() if isinstance(
+                        genre, str) else ""})
+    return out
+
+
+def _load_mood_cache(cache_file):
+    try:
+        data = json.loads(Path(cache_file).read_text(encoding="utf-8"))
+        return data if isinstance(data, dict) else {}
+    except Exception:
+        return {}
+
+
+def _save_mood_cache(cache_file, cache):
+    # نوشتن اتمیک: دو نخ هم‌زمان کش را نصفه خراب نمی‌کنند
+    try:
+        path = Path(cache_file)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = path.with_name(f"{path.name}.{os.getpid()}.tmp")
+        tmp.write_text(json.dumps(cache, ensure_ascii=False),
+                       encoding="utf-8")
+        os.replace(tmp, path)
+    except Exception:
+        pass  # کش نباید خود پیشنهاد را بشکند
+
+
+def _deezer_fetch_one(url, fetcher):
+    if fetcher is not None:
+        return fetcher(url)
+    req = urllib.request.Request(url, headers=HEADERS)
+    with urllib.request.urlopen(req, timeout=5) as resp:
+        return json.loads(resp.read().decode("utf-8", "replace"))
+
+
+def _deezer_get_many(urls, cache_file=None, online=True, now=None,
+                     fetcher=None):
+    """چند URL Deezer موازی (ThreadPool، تایم‌اوت ۵ ثانیه) با یک
+    بار خواندن/نوشتن کش. کش تازه (TTL هفت‌روزه) شبکه را رد می‌کند؛
+    خطای شبکه با کش کهنه همان کهنه را می‌دهد، بدون کش {}."""
+    from concurrent.futures import ThreadPoolExecutor
+    now = time.time() if now is None else now
+    urls = list(dict.fromkeys(urls))  # حذف تکراری با حفظ ترتیب
+    cache = _load_mood_cache(cache_file) if cache_file else {}
+    out, misses = {}, []
+    for url in urls:
+        entry = cache.get(url) or {}
+        if entry.get("data") is not None and \
+                now - (entry.get("ts") or 0) < MOOD_CACHE_TTL:
+            out[url] = entry["data"]
+        elif not online and fetcher is None:
+            out[url] = entry.get("data") or {}
+        else:
+            misses.append(url)
+    if misses:
+        def fetch(url):
+            try:
+                data = _deezer_fetch_one(url, fetcher)
+            except Exception:
+                data = None
+            return url, data
+        with ThreadPoolExecutor(max_workers=min(8, len(misses))) as pool:
+            for url, data in pool.map(fetch, misses):
+                if isinstance(data, dict) and "error" not in data:
+                    out[url] = data
+                    if cache_file:
+                        cache[url] = {"ts": now, "data": data}
+                else:  # خطا: کش کهنه اگر هست، وگرنه خالی
+                    out[url] = (cache.get(url) or {}).get("data") or {}
+        if cache_file:
+            _save_mood_cache(cache_file, cache)
+    return out
+
+
+def deezer_get_json(url, cache_file=None, online=True, now=None,
+                    fetcher=None):
+    """یک JSON از Deezer با کش محلی و TTL هفت‌روزه. fetcher برای
+    تست تزریق می‌شود (بدون شبکه)."""
+    return _deezer_get_many([url], cache_file, online=online, now=now,
+                            fetcher=fetcher).get(url) or {}
+
+
+def _recommendation_cache_key(mood, seed_artists):
+    seeds = "|".join(_mood_norm(norm(a)) for a in seed_artists or [])
+    digest = hashlib.sha1(seeds.encode("utf-8")).hexdigest()[:16]
+    # v5: related_artists لینک صفحه‌ی Deezer دارد؛ کش‌های قبلی
+    # دیگر خوانده نمی‌شوند.
+    return f"rec:v5:{mood}:{digest}"
+
+
+def _library_artist_affinity(songs, mood):
+    """نزدیکی هر خواننده‌ی کتابخانه به این حال‌وهوا از آهنگ‌های
+    خودش: بهترین امتیاز خالص و بهترین امتیاز سبک. برای لایه‌ی
+    متوسط کشف (سبک/نزدیکی خواننده‌ی بذر) استفاده می‌شود؛ هر بخش
+    همکاری هم ورودی خودش را می‌گیرد."""
+    affinity = {}
+    for song in mood_analysis_songs(songs):
+        scores = _song_mood_scores(song)
+        genre_scores = mood_scores(song.get("genre"), "", "")
+        if mood == "all":
+            net = sum(scores.values())
+            genre_net = max(genre_scores.values(), default=0)
+        else:
+            net = mood_net_score(scores, mood)
+            genre_net = mood_net_score(genre_scores, mood)
+        for part in _artist_parts(song.get("artist")):
+            entry = affinity.setdefault(
+                _mood_norm(norm(part)),
+                {"net_max": 0, "net_sum": 0, "genre_net_max": 0,
+                 "count": 0})
+            entry["net_max"] = max(entry["net_max"], net)
+            entry["net_sum"] += max(net, 0)
+            entry["genre_net_max"] = max(entry["genre_net_max"],
+                                         genre_net)
+            entry["count"] += 1
+    return affinity
+
+
+def _affinity_for(names, affinity):
+    """بهترین نزدیکی میان اسم‌ها/بخش‌های همکاری آن‌ها."""
+    best = {"net_max": 0, "net_sum": 0, "genre_net_max": 0}
+    for name in names or []:
+        for part in _artist_parts(name):
+            entry = affinity.get(_mood_norm(norm(part)))
+            if entry:
+                best["net_max"] = max(best["net_max"],
+                                      entry["net_max"])
+                best["net_sum"] = max(best["net_sum"],
+                                      entry["net_sum"])
+                best["genre_net_max"] = max(best["genre_net_max"],
+                                            entry["genre_net_max"])
+    return best
+
+
+def _discovery_signal(track, mood):
+    """نشانه‌ی اسم و سبک یک کشف: (خالص اسم، خالص سبک). اسم با
+    کلیدواژه‌های متن (×۲) و سبک با کلیدواژه‌های سبک (×۳)؛
+    «همه» بهترین حال‌وهوا را می‌گیرد."""
+    if mood == "all":
+        title_scores = mood_scores("", "", track.get("title"))
+        genre_scores = mood_scores(track.get("genre"), "", "")
+        return (max((mood_net_score(title_scores, m) for m in MOODS),
+                    default=0),
+                max((mood_net_score(genre_scores, m) for m in MOODS),
+                    default=0))
+    opposite = _MOOD_OPPOSITE.get(mood, "")
+    title_t = _mood_norm(track.get("title"))
+    genre_t = _mood_norm(track.get("genre"))
+    title_net = 2 * (_hits_norm(title_t, _MOOD_LYRIC_NORM[mood])
+                     - (_hits_norm(title_t, _MOOD_LYRIC_NORM[opposite])
+                        if opposite else 0))
+    genre_net = 3 * (_hits_norm(genre_t, _MOOD_GENRE_NORM[mood])
+                     - (_hits_norm(genre_t, _MOOD_GENRE_NORM[opposite])
+                        if opposite else 0))
+    return title_net, genre_net
+
+
+def _score_discovery(track, mood, related, position, affinity):
+    """لایه و امتیاز یک کشف، یا None برای مخالفِ روشن:
+    قوی = کلیدواژه‌ی اسم هم‌حال؛ متوسط = سبک هم‌حال یا نزدیکی
+    سبک/حال خواننده‌ی بذر یا خود خواننده؛ ضعیف = آهنگ برتر
+    خواننده‌ی مشابه بدون نشانه‌ی مخالف (محبوبیت/رتبه/نزدیکی بذر
+    مرتبش می‌کند). ضعیف فقط پرکننده‌ی آخر لیست است."""
+    title_net, genre_net = _discovery_signal(track, mood)
+    if mood != "all" and (title_net <= -2
+                          or (title_net <= 0 and genre_net <= -3)):
+        return None  # مخالف روشن: اسم غمگین در لیست شاد نمی‌آید
+    seed_aff = related.get("_seed_affinity") or _affinity_for(
+        related.get("seed_names"), affinity)
+    artist_aff = _affinity_for([track.get("artist")], affinity)
+    rank = track.get("rank") or 0
+    position_score = max(0.0, 1.0 - position / 25.0)
+    popularity = (0.65 * min(1.0, math.log10(rank + 1) / 6.0)
+                  + 0.35 * position_score) if rank else position_score
+    related_bonus = (0.5 * related.get("seed_count", 1)
+                     + 1.0 / (1.0 + 0.25 * related.get("best_rank", 0)))
+    affinity_bonus = (0.3 * min(seed_aff["net_max"], 6)
+                      + 0.3 * min(artist_aff["net_max"], 6))
+    if title_net >= 2:
+        return "strong", (100 + 5 * title_net + genre_net
+                          + affinity_bonus + 3 * popularity
+                          + related_bonus)
+    if genre_net > 0 or seed_aff["genre_net_max"] > 0 \
+            or artist_aff["genre_net_max"] > 0 \
+            or seed_aff["net_max"] >= 2 or seed_aff["net_sum"] >= 3 \
+            or artist_aff["net_max"] >= 2 \
+            or artist_aff["net_sum"] >= 3:
+        return "medium", (50 + 3 * genre_net + title_net
+                          + min(seed_aff["net_max"], 9)
+                          + min(artist_aff["net_max"], 9)
+                          + seed_aff["genre_net_max"]
+                          + artist_aff["genre_net_max"]
+                          + 3 * popularity + related_bonus)
+    return "weak", (6 * popularity + related_bonus
+                    + 0.2 * min(seed_aff["net_max"], 2))
+
+
+def fetch_mood_discoveries(seed_artists, songs, mood, cache_file=None,
+                           online=True, limit=5, fetcher=None, now=None,
+                           offset=0, bypass_cache=False, artist_offset=0):
+    """کشف تازه: فقط اسم خواننده‌های برتر (حداکثر ۵، همکاری‌ها
+    برای جست‌وجو شکسته می‌شوند) به Deezer می‌رود، نه کل
+    کتابخانه. از هر بذر تا ۸ خواننده‌ی مشابه‌ی تازه (بدون
+    تکراری، سقف ۴۰) و از هرکدام ۲۵ آهنگ برتر موازی گرفته
+    می‌شود. داشته‌ها سخت حذف می‌شوند (خواننده+اسم، اسم تنها با
+    هر خواننده، شکل‌های feat/همکاری/نسخه) و نامزد بعدی جایشان را
+    پر می‌کند. امتیاز لایه‌ای است (قوی/متوسط/ضعیف، مخالف روشن
+    حذف) تا لیست وقتی استخر اجازه می‌دهد به limit برسد.
+    نتیجه با کلید حال‌وهوا+خواننده‌های برتر کش می‌شود. خروجی:
+    {'tracks': [...], 'related_artists': [{'name','picture'}]}"""
+    seeds, seen_seeds = [], set()
+    for seed in seed_artists or []:
+        seed = (seed or "").strip()
+        key = _mood_norm(norm(seed))
+        if seed and key not in seen_seeds and not is_junk_tag(seed):
+            seen_seeds.add(key)
+            seeds.append(seed)
+        if len(seeds) >= 5:
+            break
+    now = time.time() if now is None else now
+    rec_key = _recommendation_cache_key(mood, seeds) \
+        + f":{limit}:{offset}:{artist_offset}"
+    if cache_file and not bypass_cache:
+        entry = _load_mood_cache(cache_file).get(rec_key) or {}
+        if entry.get("data") is not None and \
+                now - (entry.get("ts") or 0) < MOOD_CACHE_TTL:
+            return entry["data"]
+    # خواننده‌های کتابخانه (اسم کامل + بخش‌های همکاری) و خود بذرها
+    # «تازه» نیستند و در مشابه‌ها نمی‌آیند
+    library_artists = set()
+    for song in songs or []:
+        if is_usable_song(song):
+            library_artists.add(_mood_norm(norm(song.get("artist"))))
+            library_artists |= {_mood_norm(norm(p)) for p in
+                                _artist_parts(song.get("artist"))}
+    for seed in seeds:
+        library_artists.add(_mood_norm(norm(seed)))
+        library_artists |= {_mood_norm(norm(p))
+                            for p in _artist_parts(seed)}
+    # مرحله ۱: پیدا کردن خواننده‌های برتر در Deezer (موازی)؛
+    # همکاری‌ها به بخش‌هایشان شکسته می‌شوند
+    terms = {}  # کلید یکدست -> (اسم جست‌وجو، اسم بذرها)
+    for seed in seeds:
+        for term in _seed_search_terms(seed):
+            entry = terms.setdefault(_mood_norm(norm(term)),
+                                     (term, set()))
+            entry[1].add(seed)
+    search_urls = [f"{DEEZER_API}/search/artist?q="
+                   + urllib.parse.quote(term)
+                   for term, _seeds in terms.values()]
+    found_by_url = _deezer_get_many(search_urls, cache_file,
+                                    online=online, now=now,
+                                    fetcher=fetcher)
+    found = {}
+    for (term, term_seeds), url in zip(terms.values(), search_urls):
+        artist = parse_deezer_artist_search(found_by_url.get(url), term)
+        if artist:
+            entry = found.setdefault(
+                _mood_norm(norm(artist["name"])),
+                {**artist, "seed_names": set()})
+            entry["seed_names"] |= term_seeds
+    found = list(found.values())
+    # مرحله ۲: خواننده‌های مشابه هرکدام (موازی)؛ از هر بذر تا ۸
+    # تازه، بدون تکراری و با سقف کلی ۴۰
+    related_urls = [f"{DEEZER_API}/artist/{f['id']}/related"
+                    for f in found]
+    related_by_url = _deezer_get_many(related_urls, cache_file,
+                                      online=online, now=now,
+                                      fetcher=fetcher)
+    merged = {}
+    for artist, url in zip(found, related_urls):
+        fresh_count = 0
+        for position, rel in enumerate(
+                parse_deezer_related(related_by_url.get(url))):
+            key = _mood_norm(norm(rel["name"]))
+            if key in library_artists:
+                continue
+            if key not in merged:
+                if fresh_count >= 8:
+                    continue
+                fresh_count += 1
+                merged[key] = {**rel, "seed_names": set(),
+                               "best_rank": position,
+                               "order": len(merged)}
+            entry = merged[key]
+            entry["seed_names"] |= artist["seed_names"]
+            entry["best_rank"] = min(entry["best_rank"], position)
+    related = sorted(
+        merged.values(),
+        key=lambda r: (-len(r["seed_names"]), r["best_rank"],
+                       r["order"]))[:40]
+    for rel in related:
+        rel["seed_count"] = len(rel["seed_names"])
+    related_artists = [{"name": rel["name"],
+                        "picture": rel.get("picture") or "",
+                        "id": rel.get("id"),
+                        "link": f"https://www.deezer.com/artist/{rel['id']}"
+                        if rel.get("id") else ""}
+                       for rel in related]
+    # مرحله ۳: آهنگ‌های برتر خواننده‌های مشابه (موازی، ۲۵ تا)
+    top_urls = [f"{DEEZER_API}/artist/{r['id']}/top?limit=25"
+                for r in related]
+    top_by_url = _deezer_get_many(top_urls, cache_file, online=online,
+                                  now=now, fetcher=fetcher)
+    owned = _owned_index(songs)
+    affinity = _library_artist_affinity(songs, mood)
+    for rel in related:
+        rel["_seed_affinity"] = _affinity_for(rel["seed_names"],
+                                              affinity)
+    candidates, owned_cache = [], {}
+    for rel, url in zip(related, top_urls):
+        for position, track in enumerate(
+                parse_deezer_top(top_by_url.get(url))):
+            key = normalize_track_key(track["artist"], track["title"])
+            if key not in owned_cache:
+                owned_cache[key] = _is_owned(track, owned, key)
+            if owned_cache[key]:
+                continue  # داشته حذف؛ نامزد بعدی جایش را پر می‌کند
+            if {_mood_norm(norm(part)) for part in
+                    _artist_parts(track["artist"])} & library_artists:
+                continue  # خواننده‌ی خود کاربر (شامل همکاری) تازه نیست
+            scored = _score_discovery(track, mood, rel, position,
+                                      affinity)
+            if scored is None:
+                continue
+            tier, score = scored
+            candidates.append({**track, "mood_score": round(score, 2),
+                               "mood_tier": tier,
+                               "_artist_key": key[0],
+                               "_title_key": key[1]})
+    candidates.sort(key=lambda t: -t["mood_score"])
+    # تکراری سخت‌گیرانه: همان اسم با خواننده‌ی دیگر هم یکی است؛
+    # بهترین نسخه‌ی رتبه‌بندی‌شده می‌ماند
+    deduped, seen_titles = [], set()
+    for track in candidates:
+        if track["_title_key"] in seen_titles:
+            continue
+        seen_titles.add(track["_title_key"])
+        deduped.append(track)
+    # سقف دو آهنگ از هر خواننده در گذر اول؛ باقی‌مانده‌ها در گذر
+    # پرکردن بعدشان می‌آیند تا لیست به limit برسد
+    first_pass, deferred, per_artist = [], [], {}
+    for track in deduped:
+        if per_artist.get(track["_artist_key"], 0) < 2:
+            per_artist[track["_artist_key"]] = \
+                per_artist.get(track["_artist_key"], 0) + 1
+            first_pass.append(track)
+        else:
+            deferred.append(track)
+    tracks = [{k: v for k, v in track.items()
+               if not k.startswith("_")}
+              for track in first_pass + deferred]
+    result = {"tracks": _window(tracks, limit, offset),
+              "related_artists": _window(related_artists, 5, artist_offset)}
+    if cache_file and result["tracks"]:
+        cache = _load_mood_cache(cache_file)
+        cache[rec_key] = {"ts": now, "data": result}
+        _save_mood_cache(cache_file, cache)
+    return result
+
+
+def songs_from_scan_rows(rows):
+    """آهنگ‌های حال‌وهوا از نتیجه‌ی اسکن موجود، بدون اسکن دوباره:
+    فقط ردیف‌های certain/cleaned/done با پیشنهاد اصلاح‌شده و تگ
+    سالم؛ unknown/uncertain/remix/mix و تگ آشغال اصلاً وارد
+    نمی‌شوند. کلید lyrics عمداً نیست؛ متن داخلی را
+    fill_song_lyrics یک بار در نخ پس‌زمینه پر می‌کند."""
+    songs = []
+    for row in rows or []:
+        proposal = row.get("proposal") or {}
+        if row.get("status") not in MOOD_TRUSTED_STATUSES \
+                or not proposal:
+            continue
+        song = {k: proposal.get(k) or ""
+                for k in ("artist", "title", "genre", "year")}
+        song["status"] = row["status"]
+        song["path"] = row.get("path") or ""
+        song["format"] = row.get("format") or ""
+        if is_usable_song(song):
+            songs.append(song)
+    return songs
+
+
+def fill_song_lyrics(songs):
+    """متن داخلی فایل‌ها را برای آهنگ‌هایی که هنوز lyrics ندارند
+    می‌خواند (فقط دیسک محلی، بدون شبکه و بدون شناسایی دوباره)."""
+    for song in songs or []:
+        if "lyrics" not in song:
+            try:
+                song["lyrics"] = (_extract_lyrics(
+                    song.get("path"), song.get("format")) or "")[:4000]
+            except Exception:
+                song["lyrics"] = ""
     return songs
 
 

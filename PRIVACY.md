@@ -14,6 +14,10 @@ TagNava هیچ حساب کاربری ندارد، هیچ اطلاعاتی جمع
   جواب قطعی ندهد
 - **Cover Art Archive** (Internet Archive) — برای دانلود کاور
 - **LRCLIB** — برای متن آهنگ
+- **Deezer** — برای پیشنهادهای «حال‌وهوا»: فقط اسم خواننده‌های برترت
+  (و اسم آهنگ‌ها برای پیدا کردن مشابه‌ها) فرستاده می‌شود تا
+  خواننده‌های مشابه و آهنگ‌های برترشان برگردد. حساب Deezer لازم
+  نیست و هیچ فایل آهنگی فرستاده نمی‌شود.
 
 قبل از اولین جستجوی آنلاین، برنامه همین را توضیح می‌دهد و رضایت
 می‌گیرد. هر وقت خواستی، از تنظیمات «جستجوی آنلاین» را خاموش کن؛
@@ -22,7 +26,8 @@ TagNava هیچ حساب کاربری ندارد، هیچ اطلاعاتی جمع
 مثل هر درخواست اینترنتی، این سرویس‌ها آدرس IP و مشخصات برنامه
 (User-Agent) دستگاه تو را هم می‌بینند و طبق قوانین خودشان با آن
 رفتار می‌کنند. نتیجه‌ی جست‌وجوها برای سرعت بیشتر روی دستگاه خودت کش
-می‌شود (`search_cache.json`) و جایی فرستاده نمی‌شود. ما هیچ نسخه‌ای
+می‌شود (`search_cache.json` و برای پیشنهادهای حال‌وهوا
+`mood_cache.json` با عمر یک هفته) و جایی فرستاده نمی‌شود. ما هیچ نسخه‌ای
 از این داده‌ها نگه نمی‌داریم.
 
 ## بررسی به‌روزرسانی
@@ -58,11 +63,17 @@ TagNava هیچ حساب کاربری ندارد، هیچ اطلاعاتی جمع
 telemetry, and never uploads your music files. To identify a song it
 sends the artist and track name (plus album and duration for lyrics)
 to the iTunes Search API (Apple), MusicBrainz (MetaBrainz), the Cover
-Art Archive (Internet Archive) and LRCLIB, which also see your IP
+Art Archive (Internet Archive) and LRCLIB. For «حال‌وهوا» (mood)
+recommendations, only your top artist names (and track names to find
+similar music) may be sent to Deezer, which returns similar artists
+and their top tracks; no Deezer account is needed and no music files
+are ever sent. These services also see your IP
 address and User-Agent as with any web request. The app explains this
 and asks for consent before the first online lookup, and online search
 can be turned off in Settings (then only existing tags are cleaned
-locally). Search results are cached locally only; we retain no copy.
+locally). Search results and mood recommendations are cached locally only
+(`search_cache.json`, `mood_cache.json` for one week); we retain no
+copy.
 The update check queries GitHub only when you tap it, revealing your
 IP and app version to GitHub. Support mail to tagnava@muse.ai is read
 and kept to reply, and deleted on request. The app reads and modifies

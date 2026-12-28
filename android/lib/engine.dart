@@ -1224,3 +1224,794 @@ String? planRename(SongRow row) {
   }
   return '${sanitize('$artist - $title$suffix')}.$fmt';
 }
+
+// ---------------------------------------------------------------------------
+// حال‌وهوا: امتیاز آهنگ‌های خود کاربر + کشف تازه از Deezer
+// امتیازدهی تابع خالص است (بدون فایل/شبکه) تا تست‌پذیر باشد.
+// ---------------------------------------------------------------------------
+
+/// شناسه‌ی حال‌وهواها به ترتیب نمایش در UI.
+const List<String> moodIds = [
+  'happy', 'sad', 'romantic', 'calm', 'energetic', 'focus',
+];
+
+/// چیپ‌های صفحه: «همه» اول، بعد شش حال‌وهوا.
+const List<String> moodChipIds = ['all', ...moodIds];
+
+/// کلیدواژه‌های سبک (genre) برای هر حال‌وهوا؛ فارسی و انگلیسی.
+const Map<String, List<String>> moodGenreKeywords = {
+  'happy': [
+    'dance', 'disco', 'funk', 'happy', 'party',
+    'شاد', 'رقص', 'بندری', 'شش و هشت',
+  ],
+  'sad': [
+    'blues', 'sad', 'melancholy', 'soul',
+    'غمگین', 'دلگیر', 'بلوز',
+  ],
+  'romantic': [
+    'romantic', 'love', 'ballad', 'r&b',
+    'عاشقانه', 'رمانتیک', 'بالاد',
+  ],
+  'calm': [
+    'ambient', 'chill', 'lofi', 'lo-fi', 'acoustic', 'piano',
+    'instrumental', 'classical', 'jazz', 'easy listening',
+    'آرام', 'بی‌کلام', 'سنتی', 'کلاسیک', 'پیانو',
+  ],
+  'energetic': [
+    'rock', 'metal', 'punk', 'edm', 'electronic', 'techno', 'house',
+    'hip hop', 'hip-hop', 'rap', 'trap', 'dance',
+    'راک', 'متال', 'رپ', 'هیپ‌هاپ', 'الکترونیک', 'پرانرژی',
+  ],
+  'focus': [
+    'instrumental', 'ambient', 'classical', 'lofi', 'lo-fi', 'study',
+    'soundtrack', 'piano', 'focus',
+    'بی‌کلام', 'کلاسیک', 'تمرکز', 'موسیقی متن',
+  ],
+};
+
+/// کلیدواژه‌های متن و اسم آهنگ برای هر حال‌وهوا؛ فارسی و انگلیسی.
+const Map<String, List<String>> moodLyricKeywords = {
+  'happy': [
+    'شاد', 'شادی', 'خنده', 'لبخند', 'رقص', 'جشن', 'خوشحال', 'خوشی',
+    'happy', 'smile', 'dance', 'joy', 'sunshine', 'party', 'laugh',
+    'celebrate',
+    // عنوان‌های فینگلیش (Deezer اسم فارسی را لاتین می‌نویسد)
+    'shad', 'shadi', 'khandeh', 'labkhand', 'raqs', 'raghs', 'jashn',
+    'khoshhal', 'bahar', 'aroosi',
+  ],
+  'sad': [
+    'غم', 'گریه', 'اشک', 'دلتنگ', 'تنهایی', 'جدایی', 'درد', 'حسرت',
+    'sad', 'cry', 'tears', 'lonely', 'goodbye', 'pain', 'heartbreak',
+    'blue', 'sorrow',
+    'gham', 'ghamgin', 'gerye', 'ashk', 'tanha', 'tanhayi', 'deltang',
+    'jodayi', 'dard', 'hasrat', 'khodahafez', 'gerefteh', 'soghoot',
+    'khasteh', 'bikas', 'gharib',
+  ],
+  'romantic': [
+    'عشق', 'عاشق', 'دوستت دارم', 'بوسه', 'آغوش', 'دلبر', 'محبوب',
+    'love', 'kiss', 'darling', 'forever', 'baby', 'heart',
+    'eshgh', 'ashegh', 'asheghaneh', 'booseh', 'aghoosh', 'delbar',
+    'mahboob', 'negar', 'majnoon',
+  ],
+  'calm': [
+    'آرام', 'سکوت', 'خواب', 'نسیم', 'مهتاب', 'دریا', 'رویا',
+    'calm', 'quiet', 'dream', 'sleep', 'gentle', 'breeze', 'moonlight',
+    'peace',
+    'aram', 'aramesh', 'sokoot', 'khab', 'nasim', 'mahtab', 'darya',
+    'roya',
+  ],
+  'energetic': [
+    'آتش', 'پرواز', 'بدو', 'قدرت', 'هیجان', 'زنده',
+    'fire', 'run', 'power', 'alive', 'wild', 'energy', 'tonight',
+    'atash', 'parvaz', 'ghodrat', 'hayajan', 'zendeh',
+  ],
+  'focus': [
+    'تمرکز', 'مطالعه',
+    'focus', 'study', 'concentrate', 'tamarkoz',
+  ],
+};
+
+/// نرمال‌سازی برای جست‌وجوی کلیدواژه: حروف کوچک، ي/ك عربی به ی/ک،
+/// نیم‌فاصله به فاصله.
+String _moodNorm(String? s) => (s ?? '')
+    .toLowerCase()
+    .replaceAll('ي', 'ی')
+    .replaceAll('ك', 'ک')
+    .replaceAll('\u200C', ' ');
+
+final RegExp _latinKeywordRe = RegExp(r'^[a-z0-9 &\-]+$');
+final Map<String, RegExp> _keywordReCache = {};
+
+/// شمارش رخداد کلیدواژه در متن نرمال‌شده؛ انگلیسی با مرز کلمه،
+/// فارسی زیررشته‌ای (پسوندها هم گرفته می‌شوند). سقف ۳ رخداد.
+int _keywordHits(String text, String keyword) {
+  final kw = _moodNorm(keyword);
+  if (kw.isEmpty || text.isEmpty) return 0;
+  var hits = 0;
+  if (_latinKeywordRe.hasMatch(kw)) {
+    hits = (_keywordReCache[kw] ??=
+            RegExp('\\b${RegExp.escape(kw)}\\b'))
+        .allMatches(text)
+        .length;
+  } else {
+    var from = 0;
+    while (true) {
+      final idx = text.indexOf(kw, from);
+      if (idx < 0) break;
+      hits++;
+      from = idx + kw.length;
+    }
+  }
+  return hits > 3 ? 3 : hits;
+}
+
+/// امتیاز هر حال‌وهوا برای یک آهنگ: سبک وزن ۳، اسم آهنگ وزن ۲،
+/// متن آهنگ هر رخداد وزن ۱ (با سقف). خروجی برای هر شش حال‌وهوا.
+Map<String, double> moodScores(String? genre, String? lyrics, String? title) {
+  final g = _moodNorm(genre);
+  final l = _moodNorm(lyrics);
+  final t = _moodNorm(title);
+  final out = <String, double>{};
+  for (final mood in moodIds) {
+    var score = 0.0;
+    for (final kw in moodGenreKeywords[mood]!) {
+      if (_keywordHits(g, kw) > 0) score += 3;
+    }
+    for (final kw in moodLyricKeywords[mood]!) {
+      if (_keywordHits(t, kw) > 0) score += 2;
+      score += _keywordHits(l, kw);
+    }
+    out[mood] = score;
+  }
+  return out;
+}
+
+const Map<String, String> moodOpposite = {
+  'happy': 'sad',
+  'sad': 'happy',
+  'calm': 'energetic',
+  'energetic': 'calm',
+};
+
+/// امتیاز خالص یک حال‌وهوا: خودش منهای حالِ مخالفش (شاد↔غمگین،
+/// آرام↔پرانرژی) تا یک آهنگ در هر دو لیست مخالف نیاید.
+double moodNetScore(Map<String, double> scores, String mood) =>
+    (scores[mood] ?? 0) - (scores[moodOpposite[mood]] ?? 0);
+
+/// فقط آهنگ‌های اصلاح‌شده‌ی قطعی/تمیز/درست‌شده وارد تحلیل حال‌وهوا
+/// می‌شوند؛ نامطمئن/ناشناخته/ریمیکس/میکس کنار گذاشته می‌شوند.
+const Set<String> moodEligibleStatuses = {'certain', 'cleaned', 'done'};
+
+const Set<String> _junkNames = {
+  'unknown artist', 'unknown', 'various artists', 'va', 'artist',
+  'singer', 'untitled', 'track', 'audio', 'song', 'test', 'demo',
+  'sample', 'placeholder', 'xxx', 'lorem ipsum',
+  'خواننده', 'ناشناس', 'نامشخص', 'بدون عنوان', 'آهنگ',
+};
+
+/// تگ آشغال: خالی، Unknown Artist، فقط شماره‌ی ترک، اسم سایت دانلود،
+/// یا بدون هیچ حرفی. چنین آهنگی نه پیشنهاد محلی می‌شود نه مبنای کشف.
+bool isJunkArtistTitle(String artist, String title) {
+  final a = artist.trim();
+  final t = title.trim();
+  if (a.isEmpty || t.isEmpty) return true;
+  if (_junkNames.contains(norm(a)) || _junkNames.contains(norm(t))) {
+    return true;
+  }
+  if (RegExp(r'^(track\s*)?\d+$', caseSensitive: false).hasMatch(t)) {
+    return true;
+  }
+  if (isSiteish(a) || isSiteish(t)) return true;
+  final letter = RegExp(r'\p{L}', unicode: true);
+  // خواننده‌ی عددی واقعی هم هست (مثل 311)؛ اسم آهنگ باید حرف داشته باشد.
+  if (!letter.hasMatch(a) && !RegExp(r'\d').hasMatch(a)) return true;
+  if (!letter.hasMatch(t)) return true;
+  return false;
+}
+
+/// اسم خواننده‌ی آشغال (برای خواننده‌های مرتبط Deezer).
+bool isJunkArtistName(String name) {
+  final n = name.trim();
+  if (n.isEmpty || _junkNames.contains(norm(n)) || isSiteish(n)) return true;
+  return !RegExp(r'[\p{L}\d]', unicode: true).hasMatch(n);
+}
+
+// --- Deezer (بدون کلید): خواننده‌های مرتبط با خواننده‌های محبوب کاربر ---
+
+/// لینک جستجوی اسپاتیفای؛ برنامه‌اش را باز می‌کند وگرنه مرورگر.
+String spotifySearchUrl(String query) =>
+    'https://open.spotify.com/search/${Uri.encodeComponent(query.trim().replaceAll(RegExp(r'\s+'), ' '))}';
+
+class DeezerArtist {
+  final int id;
+  final String name;
+  final String pictureUrl;
+  const DeezerArtist(this.id, this.name, {this.pictureUrl = ''});
+}
+
+/// عکس پروفایل خواننده از فیلدهای picture* پاسخ Deezer؛ فقط لینک
+/// امن CDN خودش، وگرنه خالی (کاشی حرف اول می‌آید).
+String deezerPictureUrl(Map<String, dynamic> item) {
+  for (final key in const [
+    'picture_medium', 'picture_big', 'picture', 'picture_xl',
+    'picture_small',
+  ]) {
+    final url = _str(item[key]);
+    if (url.startsWith('https://') && url.contains('dzcdn.net')) {
+      return url;
+    }
+  }
+  return '';
+}
+
+class DeezerTrack {
+  final String title;
+  final String artist;
+  final String coverUrl;
+  final String link;
+  // سبک اگر پاسخ Deezer داشته باشد (در /top معمولاً نیست) و رتبه‌ی
+  // محبوبیت Deezer (rank؛ بزرگ‌تر = محبوب‌تر) برای مرتب‌سازی لایه‌ی ضعیف.
+  final String genre;
+  final int rank;
+  final String artistPictureUrl;
+  final int artistId;
+  String get artistLink =>
+      artistId > 0 ? 'https://www.deezer.com/artist/$artistId' : '';
+  const DeezerTrack(
+      {this.title = '',
+      this.artist = '',
+      this.coverUrl = '',
+      this.link = '',
+      this.genre = '',
+      this.rank = 0,
+      this.artistPictureUrl = '',
+      this.artistId = 0});
+}
+
+/// شناسه‌ی خواننده از پاسخ /search/artist؛ تطابق دقیقِ نرمال‌شده اول،
+/// وگرنه اولین نتیجه.
+int? parseDeezerArtistId(Map<String, dynamic> data, String name) {
+  final items = _asList(data['data']);
+  int? first;
+  for (final x in items) {
+    final item = _asMap(x);
+    final id = item['id'];
+    if (id is! num) continue;
+    first ??= id.toInt();
+    if (norm(_str(item['name'])) == norm(name)) return id.toInt();
+  }
+  return first;
+}
+
+/// خواننده‌های مرتبط از پاسخ /artist/<id>/related.
+List<DeezerArtist> parseDeezerRelated(Map<String, dynamic> data) {
+  final out = <DeezerArtist>[];
+  for (final x in _asList(data['data'])) {
+    final item = _asMap(x);
+    final id = item['id'];
+    final name = _str(item['name']);
+    if (id is num && !isJunkArtistName(name)) {
+      out.add(DeezerArtist(id.toInt(), name,
+          pictureUrl: deezerPictureUrl(item)));
+    }
+  }
+  return out;
+}
+
+/// آهنگ‌های برتر از پاسخ /artist/<id>/top.
+List<DeezerTrack> parseDeezerTracks(Map<String, dynamic> data) {
+  final out = <DeezerTrack>[];
+  for (final x in _asList(data['data'])) {
+    final item = _asMap(x);
+    final title = _str(item['title']);
+    final artist = _str(_asMap(item['artist'])['name']);
+    final link = _str(item['link']);
+    // ورودی آشغال Deezer دور ریخته می‌شود: خواننده/اسم واقعی و لینک لازم است.
+    if (isJunkArtistTitle(artist, title)) continue;
+    if (!link.startsWith('https://')) continue;
+    // genre در پاسخ /top معمولاً نیست؛ اگر بود (رشته، لیست، یا
+    // genres.data[].name) برداشته می‌شود تا لایه‌ی متوسط امتیازدهی
+    // از آن استفاده کند. rank محبوبیت Deezer است.
+    var genre = _str(item['genre']);
+    if (genre.isEmpty) {
+      final genres = item['genres'];
+      if (genres is List) {
+        genre = genres.map(_str).where((g) => g.isNotEmpty).join(', ');
+      } else if (genres is Map) {
+        genre = _asList(_asMap(genres)['data'])
+            .map((g) => _str(_asMap(g)['name']))
+            .where((g) => g.isNotEmpty)
+            .join(', ');
+      }
+    }
+    if (genre.isEmpty) genre = _str(_asMap(item['album'])['genre']);
+    final rank = item['rank'];
+    out.add(DeezerTrack(
+      title: title,
+      artist: artist,
+      coverUrl: _str(_asMap(item['album'])['cover_medium']),
+      link: link,
+      genre: genre,
+      rank: rank is num ? rank.toInt() : 0,
+      artistPictureUrl: deezerPictureUrl(_asMap(item['artist'])),
+      artistId: _asMap(item['artist'])['id'] is num
+          ? (_asMap(item['artist'])['id'] as num).toInt()
+          : 0,
+    ));
+  }
+  return out;
+}
+
+// --- نرمال‌سازی نسخه‌ها: feat/collaboration/version همان آهنگ‌اند ---
+
+final RegExp _featRe = RegExp(r'\b(?:feat\.|ft\.|featuring|feat|ft)(?=[\s\)\]]|$)',
+    caseSensitive: false);
+final RegExp _versionWordRe = RegExp(
+    r'\b(live|remix|acoustic|instrumental|karaoke|cover|radio edit|'
+    r'extended|slowed|reverb|sped up|bass boosted|nightcore|'
+    r'remaster(ed)?|version|edit|mix|demo|single|album)\b',
+    caseSensitive: false);
+
+/// اسم آهنگ بدون پسوند نسخه/feat: «Song (Live)»، «Song - Remix» و
+/// «Song (feat. X)» همه «song» می‌شوند تا کشف، نسخه‌ی دیگری از آهنگ
+/// خود کاربر را پیشنهاد ندهد. عنوان اصلی («Live Forever») دست نمی‌خورد.
+String canonicalTrackTitle(String title) {
+  var t = title.trim();
+  // بخش‌های داخل پرانتز/کروشه که feat یا نسخه‌اند حذف می‌شوند.
+  t = t.replaceAllMapped(RegExp(r'[\(\[]([^\(\)\[\]]*)[\)\]]'), (m) {
+    final inner = m.group(1)!;
+    return (_featRe.hasMatch(inner) || _versionWordRe.hasMatch(inner))
+        ? ' '
+        : m.group(0)!;
+  });
+  // «Song feat. X» بدون پرانتز: از feat به بعد مال خواننده‌ی مهمان است.
+  t = t.replaceAll(
+      RegExp(r'\b(?:feat\.|ft\.|featuring|feat|ft)(?=\s|$).*$',
+          caseSensitive: false),
+      ' ');
+  // پسوند خط‌تیره‌ای نسخه: «Song - Live» / «Song - Radio Edit».
+  t = t.replaceAll(
+      RegExp(
+          r'\s[-–—]\s*[^-–—]*\b(live|remix|acoustic|instrumental|'
+          r'karaoke|cover|radio edit|extended|slowed|reverb|sped up|'
+          r'bass boosted|nightcore|remaster(ed)?|version|edit|mix|'
+          r'demo)\b.*$',
+          caseSensitive: false),
+      ' ');
+  return norm(t);
+}
+
+/// خواننده‌های یک اسم مشترک: «A & B»، «A feat. B»، «A x B» به
+/// [A, B] شکسته می‌شوند (برای بذر Deezer و فیلتر مالکیت). کاما/and
+/// شکسته نمی‌شوند تا اسم گروه‌ها و «Simon and Garfunkel» سالم بمانند.
+List<String> splitArtistNames(String artist) {
+  var a = artist.trim();
+  a = a.replaceAllMapped(RegExp(r'[\(\[]([^\(\)\[\]]*)[\)\]]'), (m) {
+    final inner = m.group(1)!;
+    // «A (feat. B)»: مهمان هم یک خواننده است، پس بیرون پرانتز می‌آید.
+    if (_featRe.hasMatch(inner)) {
+      return ' & ${inner.replaceAll(_featRe, ' ').trim()} ';
+    }
+    return m.group(0)!;
+  });
+  final parts = a
+      .split(RegExp(
+          r'\s*(?:&|\b(?:feat\.|ft\.|featuring|feat|ft)(?=\s|$)'
+          r'|\bvs\.?\b|\bx\b)\s*',
+          caseSensitive: false))
+      .map((e) => e.trim())
+      .where((e) => e.isNotEmpty && norm(e).isNotEmpty)
+      .toList();
+  return parts.isEmpty ? [artist.trim()] : parts;
+}
+
+/// خواننده‌ی اصلی نرمال‌شده (اولین نفر همکاری).
+String canonicalArtistName(String artist) =>
+    norm(splitArtistNames(artist).firstOrNull ?? artist);
+
+/// کلید نرمال‌شده‌ی یک آهنگ برای فیلتر «از قبل دارمش»؛ نسخه‌های
+/// feat/همکاری/لایو/ریمیکس همان کلید آهنگ اصلی را می‌گیرند.
+String ownedTrackKey(String artist, String title) =>
+    '${canonicalArtistName(artist)}|${canonicalTrackTitle(title)}';
+
+/// کشف‌ها: آهنگ خود کاربر سخت‌گیرانه حذف می‌شود — همان خواننده+اسم،
+/// همان اسم با هر خواننده‌ای (title-only)، نسخه‌های feat/همکاری و
+/// پسوند نسخه — و خواننده‌های کتابخانه هم نمی‌آیند. فیلتر روی کل
+/// استخر اجرا می‌شود و برش (take) بعد از آن است، پس حذف‌شده‌ها با
+/// نامزدهای بعدی پر می‌شوند (backfill) و لیست کوتاه نمی‌ماند.
+List<DeezerTrack> filterDiscoveries(List<DeezerTrack> tracks,
+    Set<String> ownedKeys, Set<String> libraryArtists,
+    {List<(String, String)> ownedSongs = const []}) {
+  // اسم‌های خودی: از ownedSongs و از بخش اسمِ ownedKeys (تا بدون
+  // ownedSongs هم title-only کار کند).
+  final ownedTitles = <String>{
+    for (final (_, title) in ownedSongs) canonicalTrackTitle(title),
+    for (final key in ownedKeys)
+      if (key.contains('|')) key.substring(key.indexOf('|') + 1),
+  }..remove('');
+  // کلیدهای گسترش‌یافته: هر نفرِ همکاری با همان اسم.
+  final expandedKeys = <String>{
+    ...ownedKeys,
+    for (final (artist, title) in ownedSongs)
+      for (final part in splitArtistNames(artist))
+        '${norm(part)}|${canonicalTrackTitle(title)}',
+  };
+  // برای چک شباهت مالکیت (غلط املایی)، آهنگ‌های خودی بر اساس توکن
+  // اول هر خواننده‌ی همکاری گروه می‌شوند تا چک ارزان بماند.
+  final ownedByToken = <String, List<(List<String>, String)>>{};
+  for (final (artist, title) in ownedSongs) {
+    final parts = [for (final p in splitArtistNames(artist)) norm(p)];
+    final entry = (parts, canonicalTrackTitle(title));
+    for (final part in parts) {
+      final token = part.split(' ').firstOrNull ?? '';
+      if (token.isNotEmpty) {
+        ownedByToken.putIfAbsent(token, () => []).add(entry);
+      }
+    }
+  }
+  bool ownedSimilar(DeezerTrack t, String canonTitle) {
+    final checked = <(List<String>, String)>{};
+    for (final part in splitArtistNames(t.artist)) {
+      final token = norm(part).split(' ').firstOrNull ?? '';
+      for (final entry
+          in ownedByToken[token] ?? const <(List<String>, String)>[]) {
+        if (!checked.add(entry)) continue;
+        final (parts, ownedTitle) = entry;
+        if (sim(canonTitle, ownedTitle) >= 0.90 &&
+            parts.any((p) => sim(part, p) >= 0.85)) {
+          return true;
+        }
+      }
+    }
+    return false;
+  }
+
+  // خواننده‌های کتابخانه با همه‌ی نفرهای همکاری‌شان.
+  final libraryParts = <String>{
+    for (final a in libraryArtists)
+      for (final part in splitArtistNames(a)) norm(part),
+  }..remove('');
+  bool isLibraryArtist(String artist) {
+    for (final part in splitArtistNames(artist)) {
+      final n = norm(part);
+      if (libraryParts.contains(n)) return true;
+      // غلط املایی نزدیک؛ فقط هم‌حرف‌اول و هم‌اندازه تا ارزان بماند.
+      for (final lib in libraryParts) {
+        if (lib.isNotEmpty &&
+            n.isNotEmpty &&
+            lib[0] == n[0] &&
+            (lib.length - n.length).abs() <= 2 &&
+            sim(n, lib) >= 0.92) {
+          return true;
+        }
+      }
+    }
+    return false;
+  }
+
+  final seenTitles = <String>{};
+  final perArtist = <String, int>{};
+  final seen = <String>{};
+  final out = <DeezerTrack>[];
+  for (final t in tracks) {
+    if (isJunkArtistTitle(t.artist, t.title)) continue;
+    final canonTitle = canonicalTrackTitle(t.title);
+    if (canonTitle.isEmpty) continue;
+    // title-only: همان اسمِ آهنگ خودی با هر خواننده/نسخه‌ای حذف است.
+    if (ownedTitles.contains(canonTitle)) continue;
+    final key = ownedTrackKey(t.artist, t.title);
+    if (expandedKeys.contains(key) || ownedSimilar(t, canonTitle)) {
+      continue;
+    }
+    if (isLibraryArtist(t.artist)) continue;
+    // تکراری سخت‌گیرانه: همان اسم با خواننده‌ی دیگر هم یکی است و
+    // از هر خواننده حداکثر دو آهنگ می‌آید. چک‌ها قبل از ثبت‌اند تا
+    // نامزد ردشده جای نامزد بعدی (backfill) را نگیرد.
+    final artistKey = canonicalArtistName(t.artist);
+    if (seen.contains(key) || seenTitles.contains(canonTitle)) continue;
+    if ((perArtist[artistKey] ?? 0) >= 2) continue;
+    if (out.any((o) =>
+        sim(t.artist, o.artist) >= 0.92 &&
+        sim(canonTitle, canonicalTrackTitle(o.title)) >= 0.92)) {
+      continue;
+    }
+    seen.add(key);
+    seenTitles.add(canonTitle);
+    perArtist[artistKey] = (perArtist[artistKey] ?? 0) + 1;
+    out.add(t);
+  }
+  return out;
+}
+
+/// کش Deezer هفت روز معتبر است.
+bool deezerCacheFresh(int timestampMs, int nowMs) =>
+    nowMs - timestampMs < const Duration(days: 7).inMilliseconds;
+
+/// کلاینت Deezer با کش فایلی (همان الگوی Searcher: فایل JSON در کش برنامه،
+/// این‌جا با مهر زمان و اعتبار هفت‌روزه). فقط اسم خواننده‌های محبوب
+/// کاربر فرستاده می‌شود.
+class DeezerClient {
+  final String? cacheFile;
+  final bool online;
+  Map<String, dynamic> _cache = {};
+
+  DeezerClient({this.cacheFile, this.online = true}) {
+    final f = cacheFile;
+    if (f != null && File(f).existsSync()) {
+      try {
+        final data = jsonDecode(File(f).readAsStringSync());
+        if (data is Map) _cache = data.cast<String, dynamic>();
+      } catch (_) {
+        _cache = {};
+      }
+    }
+  }
+
+  void saveCache() {
+    final f = cacheFile;
+    if (f == null) return;
+    try {
+      final file = File(f);
+      file.parent.createSync(recursive: true);
+      file.writeAsStringSync(jsonEncode(_cache));
+    } catch (_) {}
+  }
+
+  Future<Map<String, dynamic>> _getJson(String url) async {
+    final hit = _asMap(_cache[url]);
+    final ts = hit['ts'];
+    if (ts is num &&
+        deezerCacheFresh(
+            ts.toInt(), DateTime.now().millisecondsSinceEpoch)) {
+      return _asMap(hit['data']);
+    }
+    if (!online) return {};
+    try {
+      final bytes = await _httpGetBytes(url, timeoutSec: 5);
+      final data = _asMap(jsonDecode(utf8.decode(bytes, allowMalformed: true)));
+      if (data.isNotEmpty && !data.containsKey('error')) {
+        _cache[url] = {
+          'ts': DateTime.now().millisecondsSinceEpoch,
+          'data': data,
+        };
+      }
+      return data;
+    } catch (_) {
+      return {};
+    }
+  }
+
+  /// کشف تازه: فقط اسم چند خواننده‌ی برتر فرستاده می‌شود (نه کل
+  /// کتابخانه)؛ درخواست‌های هر مرحله موازی‌اند (Future.wait) و
+  /// پاسخ‌های کش‌شده اصلاً شبکه نمی‌خواهند.
+  ///
+  /// استخر بزرگ است تا بعد از حذف آهنگ‌های خودی و فیلتر حال‌وهوا
+  /// هنوز نامزد برای پرکردن لیست (backfill) بماند: حداکثر ۵ بذر
+  /// (همکاری‌ها شکسته می‌شوند)، از هر بذر ~۸ خواننده‌ی مرتبط،
+  /// سقف ~۴۰ خواننده‌ی مرتبط، از هرکدام ۲۵ آهنگ برتر.
+  Future<List<DeezerTrack>> discover(List<String> topArtists,
+      Set<String> ownedKeys, Set<String> libraryArtists,
+      {int maxTracks = 60, int offset = 0,
+      List<(String, String)> ownedSongs = const []}) async {
+    final seedNames = <String>[];
+    final seenSeeds = <String>{};
+    for (final name in topArtists) {
+      for (final part in splitArtistNames(name)) {
+        if (part.trim().isNotEmpty && seenSeeds.add(norm(part))) {
+          seedNames.add(part);
+        }
+      }
+      if (seedNames.length >= 5) break;
+    }
+    final seeds = seedNames.take(5).toList();
+    final ids = await Future.wait(seeds.map((name) async {
+      final search = await _getJson(
+          'https://api.deezer.com/search/artist?q=${Uri.encodeQueryComponent(name)}');
+      return parseDeezerArtistId(search, name);
+    }));
+    final relatedLists = await Future.wait(ids.whereType<int>().map(
+        (id) async => parseDeezerRelated(
+                await _getJson('https://api.deezer.com/artist/$id/related'))
+            .where((a) => !splitArtistNames(a.name)
+                .any((part) => libraryArtists.contains(norm(part))))
+            .take(8)
+            .toList()));
+    final relatedById = <int, DeezerArtist>{};
+    for (final list in relatedLists) {
+      for (final a in list) {
+        relatedById[a.id] = a;
+      }
+    }
+    final relatedIds = relatedById.keys.toList();
+    final rotated = relatedIds.isEmpty
+        ? relatedIds
+        : [
+            for (var i = 0; i < relatedIds.length; i++)
+              relatedIds[(i + offset) % relatedIds.length],
+          ];
+    final topLists = await Future.wait(rotated.take(40).map((id) async {
+      final tracks = parseDeezerTracks(await _getJson(
+          'https://api.deezer.com/artist/$id/top?limit=25'));
+      // عکس پروفایل خواننده‌ی مرتبط روی آهنگ‌هایش می‌نشیند تا لیست
+      // خواننده‌ها عکس داشته باشد، حتی اگر /top عکس نداده باشد.
+      final picture = relatedById[id]?.pictureUrl ?? '';
+      return [
+        for (final t in tracks)
+          DeezerTrack(
+              title: t.title, artist: t.artist,
+              coverUrl: t.coverUrl, link: t.link, genre: t.genre,
+              rank: t.rank,
+              artistPictureUrl:
+                  t.artistPictureUrl.isNotEmpty ? t.artistPictureUrl : picture,
+              artistId: t.artistId > 0 ? t.artistId : id),
+      ];
+    }));
+    saveCache();
+    // درهم‌چینی نوبتی لیست‌ها: اول آهنگ برتر هر خواننده، بعد دومی‌ها؛
+    // وگرنه اولین خواننده‌ی مرتبط کل سقف را می‌گرفت و تنوع/backfill
+    // از بین می‌رفت.
+    final pool = <DeezerTrack>[];
+    final longest =
+        topLists.fold(0, (m, l) => l.length > m ? l.length : m);
+    for (var i = 0; i < longest; i++) {
+      for (final list in topLists) {
+        if (i < list.length) pool.add(list[i]);
+      }
+    }
+    return filterDiscoveries(pool, ownedKeys, libraryArtists,
+            ownedSongs: ownedSongs)
+        .take(maxTracks)
+        .toList();
+  }
+}
+
+/// کلید کش پیشنهادها: حال‌وهوا + نمونه‌ی خواننده‌های برتر (حداکثر ۲۰).
+String recoCacheKey(String mood, List<String> topArtists,
+        {int offset = 0}) =>
+    'v6|$mood|$offset|${topArtists.take(20).map(norm).join(',')}';
+
+Map<String, dynamic> recoCacheEntry(List<DeezerTrack> tracks, int nowMs) => {
+      'ts': nowMs,
+      'tracks': [
+        for (final t in tracks)
+          {
+            'title': t.title,
+            'artist': t.artist,
+            'coverUrl': t.coverUrl,
+            'link': t.link,
+            'genre': t.genre,
+            'rank': t.rank,
+            'artistPictureUrl': t.artistPictureUrl,
+            'artistId': t.artistId,
+          },
+      ],
+    };
+
+/// پیشنهادهای کش‌شده اگر تازه باشند (هفت روز)، وگرنه null.
+List<DeezerTrack>? parseRecoCacheEntry(Object? entry, int nowMs) {
+  final map = _asMap(entry);
+  final ts = map['ts'];
+  if (ts is! num || !deezerCacheFresh(ts.toInt(), nowMs)) return null;
+  return [
+    for (final x in _asList(map['tracks']))
+      DeezerTrack(
+        title: _str(_asMap(x)['title']),
+        artist: _str(_asMap(x)['artist']),
+        coverUrl: _str(_asMap(x)['coverUrl']),
+        link: _str(_asMap(x)['link']),
+        genre: _str(_asMap(x)['genre']),
+        rank: _asMap(x)['rank'] is num
+            ? (_asMap(x)['rank'] as num).toInt()
+            : 0,
+        artistPictureUrl: _str(_asMap(x)['artistPictureUrl']),
+        artistId: _asMap(x)['artistId'] is num
+            ? (_asMap(x)['artistId'] as num).toInt()
+            : 0,
+      ),
+  ];
+}
+
+/// مرتب‌سازی لایه‌ای کشف‌ها برای یک حال‌وهوا (رتبه‌بندی + حذف
+/// تکراری؛ برش پنج‌تایی با UI است تا backfill ممکن بماند):
+/// ۱) قوی: کلیدواژه‌ی حال در اسم آهنگ؛
+/// ۲) متوسط: سبک آهنگ/سبک خواننده یا سبک‌های محبوب کاربر در همین
+///    حال، یا خواننده‌ای که بقیه‌ی آهنگ‌هایش در استخر همین حال را
+///    دارند (وابستگی خواننده)؛
+/// ۳) ضعیف: آهنگ برتر خواننده‌ی مرتبط بدون نشانه‌ی حال — برای
+///    پرکردن لیست می‌آید، با رتبه‌ی محبوبیت Deezer مرتب می‌شود.
+/// آهنگِ آشکارا مخالف (کلیدواژه‌ی حال مخالف در اسم/سبک و هیچ
+/// نشانه‌ای از این حال) حذف می‌شود؛ پس لیست شاد و غمگین از یک
+/// استخر یکی نمی‌شوند، ولی هیچ‌کدام هم با یک آهنگ خالی نمی‌مانند.
+List<DeezerTrack> sortDiscoveriesForMood(List<DeezerTrack> tracks, String mood,
+    {Map<String, String> artistGenres = const {},
+    Set<String> preferredGenres = const {}}) {
+  final opposite = moodOpposite[mood];
+  final preferred = preferredGenres.map(norm).where((g) => g.isNotEmpty).toSet();
+  final normalizedArtistGenres = {
+    for (final e in artistGenres.entries) norm(e.key): e.value,
+  };
+
+  bool genreMatches(String genre) {
+    if (genre.trim().isEmpty) return false;
+    if (mood != 'all' &&
+        moodNetScore(moodScores(genre, '', ''), mood) > 0) {
+      return true;
+    }
+    final g = norm(genre);
+    if (g.isEmpty) return false;
+    return preferred.any((p) => g.contains(p) || p.contains(g));
+  }
+
+  // وابستگی خواننده به حال، از اسم بقیه‌ی آهنگ‌هایش در همین استخر.
+  final artistAffinity = <String, double>{};
+  if (mood != 'all') {
+    for (final t in tracks) {
+      final net = moodNetScore(moodScores('', '', t.title), mood);
+      if (net != 0) {
+        final key = canonicalArtistName(t.artist);
+        artistAffinity[key] = (artistAffinity[key] ?? 0) + net;
+      }
+    }
+  }
+
+  // (آهنگ، لایه، امتیاز درون لایه، رتبه‌ی Deezer، ترتیب اصلی)
+  final scored = <(DeezerTrack, int, double, int, int)>[];
+  for (var i = 0; i < tracks.length; i++) {
+    final t = tracks[i];
+    if (isJunkArtistTitle(t.artist, t.title)) continue;
+    if (mood == 'all') {
+      final scores = moodScores(t.genre, '', t.title);
+      final best = moodIds
+          .map((m) => moodNetScore(scores, m))
+          .reduce((a, b) => a > b ? a : b);
+      scored.add((t, best > 0 ? 2 : 1, best, t.rank, i));
+      continue;
+    }
+    final titleNet = moodNetScore(moodScores('', '', t.title), mood);
+    final genreNet = moodNetScore(moodScores(t.genre, '', ''), mood);
+    final artistGenre = normalizedArtistGenres[norm(t.artist)];
+    final affinity = artistAffinity[canonicalArtistName(t.artist)] ?? 0;
+    // آشکارا مخالف: نشانه‌ی مخالف هست و از این حال هیچ نشانه‌ای نیست.
+    if (opposite != null && titleNet < 0 && genreNet <= 0) continue;
+    if (opposite != null && genreNet < 0 && titleNet <= 0) continue;
+    final int tier;
+    final double score;
+    if (titleNet >= 2) {
+      tier = 3;
+      score = titleNet;
+    } else if (genreNet > 0 ||
+        genreMatches(t.genre) ||
+        (artistGenre != null && genreMatches(artistGenre)) ||
+        affinity > 0) {
+      tier = 2;
+      score = genreNet + (affinity > 0 ? affinity / 10 : 0);
+    } else {
+      tier = 1;
+      score = affinity < 0 ? affinity / 10 : 0;
+    }
+    scored.add((t, tier, score, t.rank, i));
+  }
+  scored.sort((a, b) {
+    if (a.$2 != b.$2) return b.$2 - a.$2;
+    final byScore = b.$3.compareTo(a.$3);
+    if (byScore != 0) return byScore;
+    if (a.$4 != b.$4) return b.$4 - a.$4;
+    return a.$5 - b.$5;
+  });
+  // تکراری‌ها بعد از رتبه‌بندی حذف می‌شوند تا نسخه‌ی بهتر بماند و
+  // نامزد بعدی جایش را پر کند: همان اسم یکی، از هر خواننده حداکثر دو.
+  final seenTitles = <String>{};
+  final perArtist = <String, int>{};
+  final out = <DeezerTrack>[];
+  for (final e in scored) {
+    final t = e.$1;
+    final canonTitle = canonicalTrackTitle(t.title);
+    if (canonTitle.isEmpty || seenTitles.contains(canonTitle)) continue;
+    final artistKey = canonicalArtistName(t.artist);
+    if ((perArtist[artistKey] ?? 0) >= 2) continue;
+    seenTitles.add(canonTitle);
+    perArtist[artistKey] = (perArtist[artistKey] ?? 0) + 1;
+    out.add(t);
+  }
+  return out;
+}

@@ -228,8 +228,15 @@ bool isInSelectedFolders(String path, List<String> folders) =>
 
 class TasteSong {
   final String artist, title, genre, year;
+  // برای صفحه‌ی حال‌وهوا: مسیر فایل (پخش)، متن آهنگ (امتیاز) و کاور.
+  final String path, lyrics;
+  final List<int>? coverBytes;
+  // وضعیت شناسایی (certain/cleaned/done/uncertain/unknown/mix-skip)؛
+  // تحلیل حال‌وهوا فقط سه‌تای اول را می‌گیرد.
+  final String status;
   const TasteSong({this.artist = '', this.title = '', this.genre = '',
-      this.year = ''});
+      this.year = '', this.path = '', this.lyrics = '', this.coverBytes,
+      this.status = ''});
 }
 
 class TasteStats {
@@ -324,6 +331,7 @@ class PermissionIntroDialog extends StatelessWidget {
 /// قوانین؛ متن کامل داخل «مشاهده قوانین».
 const String kRulesText =
     'برای پیدا کردن تگ درست، اسم خواننده و اسم آهنگ به iTunes و MusicBrainz و Cover Art Archive و LRCLIB فرستاده می‌شود. مثل هر درخواست اینترنتی، آدرس IP دستگاهت را هم می‌بینند.\n\n'
+    'برای پیشنهادهای حال‌وهوا، اسم خواننده‌های محبوبت و اسم آهنگ‌ها ممکن است به Deezer فرستاده شود تا آهنگ‌های تازه پیشنهاد شود.\n\n'
     'حساب کاربری و آمار و ردیاب نداریم و فایل آهنگت جایی فرستاده نمی‌شود.\n\n'
     'جستجوی آنلاین را هر وقت خواستی از تنظیمات خاموش کن؛ آن‌وقت هیچ درخواستی بیرون نمی‌رود.';
 
@@ -409,12 +417,20 @@ class _HomePageState extends State<HomePage> {
   String? get folder => folders.isEmpty ? null : folders.first;
   List<SongRow> rows = [];
   final Map<String, List<int>> embeddedCovers = {};
+  final Map<String, String> embeddedLyrics = {};
   String scanStatus = '';
   double scanProgress = 0;
   double _menuTurns = 0;
   final _scaffoldKey = GlobalKey<ScaffoldState>();
   String appVersion = '—';
   bool onlineSearch = true;
+  // داده‌ی اصلاح‌شده‌ی کتابخانه یک بار ساخته و بین اسکن/سلیقه/حال‌وهوا
+  // مشترک است؛ صفحه‌ی حال‌وهوا کتابخانه را دوباره اسکن نمی‌کند.
+  List<TasteSong>? _correctedCache;
+  String _correctedKey = '';
+  bool _correctedOnline = false;
+  String _rowsKey = '';
+  bool _rowsOnline = false;
   bool _disclosureAccepted = false;
   File get _prefsFile =>
       File('${Directory.systemTemp.path}/tagnava_prefs.json');
@@ -795,6 +811,7 @@ class _HomePageState extends State<HomePage> {
     } else if (demo == 'done') {
       appliedCount = 3; coverCount = 2; lyricsCount = 2;
       applyFinished = true;
+      _correctedCache = null;
       appliedPaths.addAll([rows[0].path, rows[5].path]);
       phase = Phase.done;
     } else {
@@ -1117,6 +1134,9 @@ class _HomePageState extends State<HomePage> {
       return;
     }
     final donePaths = resume ? rows.map((r) => r.path).toSet() : <String>{};
+    _rowsKey = folders.join('|');
+    _rowsOnline = onlineSearch;
+    _correctedCache = null;
     setState(() {
       phase = Phase.scanning;
       if (!resume) {
@@ -1168,6 +1188,7 @@ class _HomePageState extends State<HomePage> {
           format = sniffFormat(head) ?? ext;
           tag = await readTags(f.path, format);
           if (tag.coverBytes != null) embeddedCovers[f.path] = tag.coverBytes!;
+          if (tag.lyrics != null) embeddedLyrics[f.path] = tag.lyrics!;
         } catch (e) {
           error = '$e';
         }
@@ -1441,6 +1462,7 @@ class _HomePageState extends State<HomePage> {
     setState(() {
       current = null;
       applyFinished = true;
+      _correctedCache = null;
       showFinishBar = false;
       phase = Phase.done;
     });
@@ -1688,6 +1710,53 @@ class _HomePageState extends State<HomePage> {
     );
   }
 
+  /// داده‌ی اصلاح‌شده، بدون اسکن دوباره: اول کش، بعد نتیجه‌ی اسکن
+  /// موجود، و فقط اگر هیچ‌کدام نبود loadTasteSongs (با کش جست‌وجوی
+  /// موجود). نتیجه کش می‌شود تا بازکردن بعدی فوری باشد.
+  Future<List<TasteSong>> _correctedSongs(bool online,
+      {void Function(int done, int total)? onProgress}) async {
+    final key = folders.join('|');
+    final cached = _correctedCache;
+    if (cached != null && _correctedKey == key &&
+        (_correctedOnline || !online)) {
+      return cached;
+    }
+    List<TasteSong> songs;
+    var usedOnline = online;
+    if (rows.isNotEmpty && _rowsKey == key &&
+        (_rowsOnline || !online)) {
+      usedOnline = _rowsOnline;
+      songs = [
+        for (final r in rows)
+          if (r.proposal != null &&
+              (r.status == 'certain' || r.status == 'cleaned' ||
+                  r.status == 'done'))
+            TasteSong(
+                artist: r.proposal!.artist, title: r.proposal!.title,
+                genre: r.proposal!.genre, year: r.proposal!.year,
+                path: r.path, lyrics: embeddedLyrics[r.path] ?? '',
+                coverBytes: embeddedCovers[r.path], status: r.status)
+          else
+            TasteSong(
+                artist: r.clueArtist.isNotEmpty ? r.clueArtist : r.oldArtist,
+                title: r.clueTitle.isNotEmpty ? r.clueTitle : r.oldTitle,
+                path: r.path, lyrics: embeddedLyrics[r.path] ?? '',
+                coverBytes: embeddedCovers[r.path], status: r.status),
+      ];
+    } else {
+      if (folders.isEmpty || !await _ensureStorage()) return [];
+      final searcher = Searcher(
+          cacheFile: '${Directory.systemTemp.path}/tunetag_cache.json',
+          online: online);
+      songs = await loadTasteSongs(folders,
+          searcher: searcher, onProgress: onProgress);
+    }
+    _correctedCache = songs;
+    _correctedKey = key;
+    _correctedOnline = usedOnline;
+    return songs;
+  }
+
   Future<void> _openTaste() async {
     // قوانین/سوییچ آنلاین رعایت می‌شود؛ نپذیرفتن یعنی فقط تگ فعلی.
     final online = onlineSearch && await _ensureOnlineConsent();
@@ -1700,7 +1769,30 @@ class _HomePageState extends State<HomePage> {
           child: TastePage(
               folders: List.of(folders),
               ensureStorage: _ensureStorage,
-              online: online),
+              online: online,
+              loader: (onProgress) =>
+                  _correctedSongs(online, onProgress: onProgress)),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _openMood() async {
+    // سوییچ آنلاین و قوانین رعایت می‌شود؛ خاموش/نپذیرفتن یعنی فقط محلی.
+    final consent = onlineSearch && await _ensureOnlineConsent();
+    if (!mounted) return;
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => Directionality(
+          textDirection: TextDirection.rtl,
+          child: MoodPage(
+              folders: List.of(folders),
+              ensureStorage: _ensureStorage,
+              online: consent,
+              onlineToggleOn: onlineSearch,
+              loader: (onProgress) =>
+                  _correctedSongs(consent, onProgress: onProgress)),
         ),
       ),
     );
@@ -1739,6 +1831,10 @@ class _HomePageState extends State<HomePage> {
             _drawerRow(Icons.favorite, 'سلیقه‌ی من', () {
               Navigator.pop(context);
               _openTaste();
+            }),
+            _drawerRow(Icons.mood, 'حال‌وهوا', () {
+              Navigator.pop(context);
+              _openMood();
             }),
             _drawerRow(Icons.restore, 'بازگردانی از بکاپ',
                 folders.isEmpty
@@ -2718,9 +2814,11 @@ Future<List<TasteSong>> loadTasteSongs(List<String> folders,
       hasLyrics: tag.hasLyrics, misnamed: format != ext, error: error,
     );
     TasteSong? song;
+    var status = '';
     if (searcher != null) {
       try {
         final row = await matchRow(info, searcher);
+        status = row.status;
         final p = row.proposal;
         if ((row.status == 'certain' ||
                 row.status == 'cleaned' ||
@@ -2728,7 +2826,9 @@ Future<List<TasteSong>> loadTasteSongs(List<String> folders,
             p != null) {
           song = TasteSong(
               artist: p.artist, title: p.title,
-              genre: p.genre, year: p.year);
+              genre: p.genre, year: p.year, path: f.path,
+              lyrics: tag.lyrics ?? '', coverBytes: tag.coverBytes,
+              status: status);
         }
       } catch (_) {}
     }
@@ -2738,7 +2838,9 @@ Future<List<TasteSong>> loadTasteSongs(List<String> folders,
           artist: artist.isNotEmpty ? artist : (tag.artist ?? ''),
           title: title.isNotEmpty ? title : (tag.title ?? ''),
           genre: cleanGenre(tag.genre),
-          year: cleanYear(tag.year));
+          year: cleanYear(tag.year), path: f.path,
+          lyrics: tag.lyrics ?? '', coverBytes: tag.coverBytes,
+          status: status);
     }
     songs.add(song);
     onProgress?.call(i + 1, files.length);
@@ -2754,8 +2856,11 @@ class TastePage extends StatefulWidget {
   final Future<bool> Function() ensureStorage;
   final bool online;
   final List<TasteSong>? sample; // برای پیش‌نمایش/تست
+  final Future<List<TasteSong>> Function(
+      void Function(int done, int total)? onProgress)? loader;
   const TastePage({super.key, required this.folders,
-      required this.ensureStorage, this.online = false, this.sample});
+      required this.ensureStorage, this.online = false, this.sample,
+      this.loader});
   @override
   State<TastePage> createState() => _TastePageState();
 }
@@ -2802,19 +2907,22 @@ class _TastePageState extends State<TastePage>
       });
     }
     var songs = <TasteSong>[];
-    if (widget.folders.isNotEmpty && await widget.ensureStorage()) {
+    void progress(int d, int t) {
+      if (mounted && gen == _generation) {
+        setState(() {
+          _done = d;
+          _total = t;
+        });
+      }
+    }
+    if (widget.loader != null) {
+      songs = await widget.loader!(progress);
+    } else if (widget.folders.isNotEmpty && await widget.ensureStorage()) {
       final searcher = Searcher(
           cacheFile: '${Directory.systemTemp.path}/tunetag_cache.json',
           online: widget.online);
       songs = await loadTasteSongs(widget.folders,
-          searcher: searcher, onProgress: (d, t) {
-        if (mounted && gen == _generation) {
-          setState(() {
-            _done = d;
-            _total = t;
-          });
-        }
-      });
+          searcher: searcher, onProgress: progress);
     }
     if (mounted && gen == _generation) {
       setState(() {
@@ -2933,6 +3041,703 @@ class _TastePageState extends State<TastePage>
                       _section('سبک‌ها', st.genres, percent: true),
                       _section('دهه‌ها', st.decades),
                       _section('زبان‌ها', st.languages, percent: true),
+                    ],
+                  ),
+      ),
+    );
+  }
+}
+
+/// برچسب فارسی هر حال‌وهوا (شناسه‌ها در engine.dart).
+const Map<String, String> moodLabels = {
+  'all': 'همه',
+  'happy': 'شاد',
+  'sad': 'غمگین',
+  'romantic': 'عاشقانه',
+  'calm': 'آرام',
+  'energetic': 'پرانرژی',
+  'focus': 'تمرکز',
+};
+
+
+/// آهنگ‌های محلی یک حال‌وهوا، لایه‌ای تا پنج‌تا پر شود:
+/// ۱) قوی: امتیاز خالص مثبت؛ ۲) وابستگی: خواننده/سبکش در همین حال
+/// آهنگ قوی دارد ولی خودش خنثی است؛ ۳) خنثی: نشانه‌ای ندارد و
+/// آشکارا مخالف هم نیست. آهنگ مخالفِ قوی (مثلاً غمگین در لیست شاد)
+/// هیچ‌وقت برای پرکردن نمی‌آید. تازه‌سازی پنجره‌ی بعدی را می‌چرخاند.
+List<TasteSong> localMoodPicks(List<TasteSong> eligible, String mood,
+    {int offset = 0, int limit = 5}) {
+  final seen = <String>{};
+  final songs = <TasteSong>[];
+  for (final song in eligible) {
+    if (seen.add(ownedTrackKey(song.artist, song.title))) songs.add(song);
+  }
+  final scores = [
+    for (final song in songs) moodScores(song.genre, song.lyrics, song.title),
+  ];
+  List<String> genresOf(TasteSong song) => song.genre
+      .split(RegExp(r'[,;/]'))
+      .map(norm)
+      .where((g) => g.isNotEmpty)
+      .toList();
+  final artistFreq = <String, int>{};
+  final genreFreq = <String, int>{};
+  final artistAffinity = <String, double>{};
+  final strongGenres = <String>{};
+  for (var i = 0; i < songs.length; i++) {
+    final artistKey = norm(songs[i].artist);
+    artistFreq[artistKey] = (artistFreq[artistKey] ?? 0) + 1;
+    for (final g in genresOf(songs[i])) {
+      genreFreq[g] = (genreFreq[g] ?? 0) + 1;
+    }
+    if (mood != 'all' && moodNetScore(scores[i], mood) > 0) {
+      artistAffinity[artistKey] =
+          (artistAffinity[artistKey] ?? 0) + moodNetScore(scores[i], mood);
+      strongGenres.addAll(genresOf(songs[i]));
+    }
+  }
+  final opposite = moodOpposite[mood];
+  // (آهنگ، لایه، امتیاز درون لایه، ترتیب اصلی)
+  final ranked = <(TasteSong, int, double, int)>[];
+  for (var i = 0; i < songs.length; i++) {
+    final song = songs[i];
+    final freq = (artistFreq[norm(song.artist)] ?? 0).toDouble();
+    if (mood == 'all') {
+      final total = scores[i].values.fold(0.0, (a, b) => a + b);
+      ranked.add((song, total > 0 ? 2 : 1, total + freq / 100, i));
+      continue;
+    }
+    final net = moodNetScore(scores[i], mood);
+    final oppositeScore = opposite == null ? 0.0 : (scores[i][opposite] ?? 0);
+    // آشکارا مخالف: نشانه‌ی مخالف قوی و امتیاز خالص نامثبت.
+    if (net < 0 || (oppositeScore >= 4 && net <= 0)) continue;
+    if (net > 0) {
+      ranked.add((song, 3, net, i));
+    } else if ((artistAffinity[norm(song.artist)] ?? 0) > 0 ||
+        genresOf(song).any(strongGenres.contains) ||
+        moodNetScore(moodScores(song.genre, '', ''), mood) > 0) {
+      ranked.add((song, 2, freq, i));
+    } else {
+      final genrePopularity = genresOf(song)
+          .fold(0, (sum, g) => sum + (genreFreq[g] ?? 0))
+          .toDouble();
+      ranked.add((song, 1, freq + genrePopularity / 100, i));
+    }
+  }
+  ranked.sort((a, b) {
+    if (a.$2 != b.$2) return b.$2 - a.$2;
+    final byScore = b.$3.compareTo(a.$3);
+    return byScore != 0 ? byScore : a.$4 - b.$4;
+  });
+  if (ranked.isEmpty) return const [];
+  final start = offset % ranked.length;
+  final count = limit < ranked.length ? limit : ranked.length;
+  return [for (var i = 0; i < count; i++) ranked[(start + i) % ranked.length].$1];
+}
+
+/// خواننده‌های یک حال‌وهوا تا پنج‌تا: اول محبوب‌های همین حال، بعد
+/// خواننده‌های کشف تازه، بعد پرتکرارهای کتابخانه (مخالف‌های آشکار
+/// آخر)؛ پس لیست فقط خواننده‌های خود کاربر نیست و با یک خواننده‌ی
+/// شاد هم خالی نمی‌ماند.
+/// یک خواننده در لیست حال‌وهوا با عکسش: عکس پروفایل Deezer برای
+/// کشف تازه، کاور آهنگ خودش برای خواننده‌ی محلی، وگرنه حرف اول.
+class MoodArtistPick {
+  final String name;
+  final String pictureUrl;
+  final List<int>? coverBytes;
+  final String link;
+  const MoodArtistPick(this.name,
+      {this.pictureUrl = '', this.coverBytes, this.link = ''});
+}
+
+List<MoodArtistPick> moodArtistPicks(
+    List<TasteSong> eligible, List<DeezerTrack> discoveries, String mood,
+    {int offset = 0, int limit = 5}) {
+  // فقط خواننده‌ی تازه: هر نفرِ همکاری‌های کتابخانه حذف می‌شود.
+  final owned = <String>{
+    for (final s in eligible)
+      for (final part in splitArtistNames(s.artist)) norm(part),
+  }..remove('');
+  final picks = <MoodArtistPick>[];
+  final seen = <String>{};
+  for (final track in discoveries) {
+    final parts = splitArtistNames(track.artist);
+    if (parts.any((part) => owned.contains(norm(part)))) continue;
+    final name = parts.first.trim();
+    if (name.isEmpty || !seen.add(norm(name))) continue;
+    picks.add(MoodArtistPick(name,
+        pictureUrl: track.artistPictureUrl, link: track.artistLink));
+  }
+  if (picks.isEmpty) return const [];
+  final start = offset % picks.length;
+  final count = limit < picks.length ? limit : picks.length;
+  return [for (var i = 0; i < count; i++) picks[(start + i) % picks.length]];
+}
+
+/// بذرهای Deezer برای یک حال‌وهوا: محبوب‌های همین حال اول، بعد
+/// پرتکرارهای کتابخانه تا پنج‌تا پر شود (همکاری‌ها شکسته می‌شوند)؛
+/// وگرنه حالِ کم‌آهنگ با یک بذر، کشف تازه‌ای پیدا نمی‌کرد.
+List<String> moodSeedArtists(List<TasteSong> eligible, String mood,
+    {int limit = 5}) {
+  final weighted = <String, double>{};
+  final counts = <String, int>{};
+  final firstSeen = <String, int>{};
+  for (var i = 0; i < eligible.length; i++) {
+    final song = eligible[i];
+    firstSeen.putIfAbsent(song.artist, () => i);
+    counts[song.artist] = (counts[song.artist] ?? 0) + 1;
+    final net = mood == 'all'
+        ? 1.0
+        : moodNetScore(moodScores(song.genre, song.lyrics, song.title), mood);
+    if (net > 0) weighted[song.artist] = (weighted[song.artist] ?? 0) + net;
+  }
+  final byWeight = weighted.keys.toList()
+    ..sort((a, b) {
+      final byNet = weighted[b]!.compareTo(weighted[a]!);
+      return byNet != 0 ? byNet : (firstSeen[a] ?? 0) - (firstSeen[b] ?? 0);
+    });
+  final byCount = counts.keys.toList()
+    ..sort((a, b) {
+      final byFreq = counts[b]!.compareTo(counts[a]!);
+      return byFreq != 0 ? byFreq : (firstSeen[a] ?? 0) - (firstSeen[b] ?? 0);
+    });
+  final seeds = <String>[];
+  final seen = <String>{};
+  for (final name in [...byWeight, ...byCount]) {
+    for (final part in splitArtistNames(name)) {
+      if (part.trim().isNotEmpty && seen.add(norm(part))) seeds.add(part);
+      if (seeds.length >= limit) return seeds;
+    }
+  }
+  return seeds;
+}
+
+/// حال‌وهوا: از کتابخانه‌ی خود کاربر (امتیاز سبک+متن+اسم روی داده‌ی
+/// اصلاح‌شده‌ی loadTasteSongs، بدون دست‌کاری فایل) و کشف‌های تازه از
+/// Deezer بر اساس خواننده‌های محبوب. آنلاین خاموش = فقط محلی.
+class MoodPage extends StatefulWidget {
+  final List<String> folders;
+  final Future<bool> Function() ensureStorage;
+  final bool online; // سوییچ روشن + قوانین پذیرفته‌شده
+  final bool onlineToggleOn;
+  final List<TasteSong>? sample; // برای پیش‌نمایش/تست
+  final List<DeezerTrack>? sampleDiscoveries;
+  final Future<List<TasteSong>> Function(
+      void Function(int done, int total)? onProgress)? loader;
+  const MoodPage({super.key, required this.folders,
+      required this.ensureStorage, this.online = false,
+      this.onlineToggleOn = true, this.sample, this.sampleDiscoveries,
+      this.loader});
+  @override
+  State<MoodPage> createState() => _MoodPageState();
+}
+
+class _MoodPageState extends State<MoodPage> {
+  static const _channel = MethodChannel('tunetag/storage');
+  String mood = 'all';
+  int _songOffset = 0;
+  int _artistOffset = 0;
+  bool loading = true;
+  int _done = 0;
+  int _total = 0;
+  List<TasteSong> songs = [];
+  // فقط اصلاح‌شده‌های قطعی/تمیز/درست‌شده و بدون تگ آشغال.
+  List<TasteSong> get eligible => [
+        for (final s in songs)
+          if (moodEligibleStatuses.contains(s.status) &&
+              !isJunkArtistTitle(s.artist, s.title))
+            s,
+      ];
+  bool discovering = false;
+  List<DeezerTrack> discoveries = [];
+  int _discoverGen = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  List<DeezerTrack> _freshSample(String forMood) {
+    final ownedSongs = <(String, String)>[
+      for (final s in songs)
+        if (!isJunkArtistTitle(s.artist, s.title)) (s.artist, s.title),
+    ];
+    return sortDiscoveriesForMood(
+        filterDiscoveries(
+            widget.sampleDiscoveries ?? [],
+            {for (final (a, ti) in ownedSongs) ownedTrackKey(a, ti)},
+            {
+              for (final s in songs)
+                for (final part in splitArtistNames(s.artist)) norm(part)
+            },
+            ownedSongs: ownedSongs),
+        forMood);
+  }
+
+  Future<void> _load() async {
+    if (widget.sample != null) {
+      songs = widget.sample!;
+      discoveries =
+          _freshSample(mood);
+      loading = false;
+      return;
+    }
+    void progress(int d, int t) {
+      if (mounted) {
+        setState(() {
+          _done = d;
+          _total = t;
+        });
+      }
+    }
+    final List<TasteSong> loaded;
+    if (widget.loader != null) {
+      loaded = await widget.loader!(progress);
+    } else {
+      if (widget.folders.isEmpty || !await widget.ensureStorage()) {
+        if (mounted) setState(() => loading = false);
+        return;
+      }
+      final searcher = Searcher(
+          cacheFile: '${Directory.systemTemp.path}/tunetag_cache.json',
+          online: widget.online);
+      loaded = await loadTasteSongs(widget.folders,
+          searcher: searcher, onProgress: progress);
+    }
+    if (!mounted) return;
+    setState(() {
+      songs = loaded;
+      loading = false;
+    });
+    if (widget.online && eligible.isNotEmpty) _discover(eligible);
+  }
+
+  File get _recoCacheFile =>
+      File('${Directory.systemTemp.path}/tagnava_mood_reco_cache.json');
+
+  Future<void> _discover(List<TasteSong> loaded,
+      {bool bypassCache = false}) async {
+    final gen = ++_discoverGen;
+    final forMood = mood;
+    // بذرها: محبوب‌های همین حال اول، بعد پرتکرارها تا پنج‌تا؛
+    // وگرنه حالِ کم‌آهنگ با یک بذر کشف تازه‌ای پیدا نمی‌کرد.
+    final topArtists = moodSeedArtists(loaded, forMood);
+    final key = recoCacheKey(forMood, topArtists, offset: _songOffset);
+    // کش پیشنهادها: بازکردن دوباره‌ی صفحه فوری است، بدون شبکه.
+    try {
+      if (bypassCache) throw 'refresh';
+      final cache = jsonDecode(await _recoCacheFile.readAsString())
+          as Map<String, dynamic>;
+      final hit = parseRecoCacheEntry(
+          cache[key], DateTime.now().millisecondsSinceEpoch);
+      if (hit != null) {
+        if (mounted && gen == _discoverGen) {
+          setState(() => discoveries = hit);
+        }
+        return;
+      }
+    } catch (_) {}
+    if (mounted) setState(() => discovering = true);
+    // مالکیت از کل کتابخانه است، نه فقط آهنگ‌های واجد شرایط حال‌وهوا:
+    // آهنگی که کاربر دارد با هر وضعیتی نباید کشف تازه شود.
+    final library = songs.isNotEmpty ? songs : loaded;
+    final ownedSongs = <(String, String)>[
+      for (final s in library)
+        if (!isJunkArtistTitle(s.artist, s.title)) (s.artist, s.title),
+    ];
+    final owned = {
+      for (final (artist, title) in ownedSongs) ownedTrackKey(artist, title),
+    };
+    final libraryArtists = {
+      for (final s in library)
+        for (final part in splitArtistNames(s.artist))
+          if (part.trim().isNotEmpty) norm(part),
+    };
+    // سبک‌های همین حال در کتابخانه‌ی کاربر، برای لایه‌ی متوسط کشف‌ها.
+    final preferredGenres = <String>{
+      for (final s in loaded)
+        if (forMood == 'all' ||
+            moodNetScore(moodScores(s.genre, s.lyrics, s.title), forMood) > 0)
+          ...s.genre.split(RegExp(r'[,;/]')).map((g) => g.trim()),
+    }..remove('');
+    final artistGenres = <String, String>{
+      for (final s in library)
+        if (s.genre.trim().isNotEmpty) s.artist: s.genre,
+    };
+    final client = DeezerClient(
+        cacheFile: '${Directory.systemTemp.path}/tagnava_deezer_cache.json',
+        online: true);
+    // استخر بزرگ (۶۰) تا بعد از حذف خودی‌ها و مخالف‌ها هنوز برای
+    // پنج کشف تازه نامزد بماند (backfill).
+    final found = sortDiscoveriesForMood(
+        await client.discover(topArtists, owned, libraryArtists,
+            maxTracks: 60, offset: _songOffset, ownedSongs: ownedSongs),
+        forMood,
+        artistGenres: artistGenres,
+        preferredGenres: preferredGenres).take(20).toList();
+    try {
+      Map<String, dynamic> cache = {};
+      try {
+        cache = jsonDecode(await _recoCacheFile.readAsString())
+            as Map<String, dynamic>;
+      } catch (_) {}
+      cache[key] =
+          recoCacheEntry(found, DateTime.now().millisecondsSinceEpoch);
+      await _recoCacheFile.writeAsString(jsonEncode(cache));
+    } catch (_) {}
+    if (mounted && gen == _discoverGen) {
+      setState(() {
+        discoveries = found;
+        discovering = false;
+      });
+    }
+  }
+
+  /// خواننده‌های کوتاه: محبوب‌های همین حال + کشف تازه + پرتکرارها،
+  /// تا پنج‌تا؛ تازه‌سازی پنجره‌ی بعدی را نشان می‌دهد.
+  List<MoodArtistPick> get _artistPicks =>
+      moodArtistPicks(eligible, discoveries, mood, offset: _artistOffset);
+
+  void _refreshList(bool songsList) {
+    setState(() {
+      if (songsList) {
+        _songOffset += 5;
+        discoveries = widget.sample != null
+            ? _freshSample(mood)
+            : [];
+      } else {
+        _artistOffset += 5;
+      }
+    });
+    if (songsList &&
+        widget.sample == null &&
+        widget.online &&
+        eligible.isNotEmpty) {
+      _discover(eligible, bypassCache: true);
+    }
+  }
+
+  Future<void> _openLink(String url) async {
+    try {
+      await _channel.invokeMethod('openUrl', {'url': url});
+    } catch (_) {}
+  }
+
+
+  /// همیشه بپرس دیزر یا اسپاتیفای؛ انتخاب یاد گرفته نمی‌شود.
+  Future<void> _chooseLink(String deezerUrl, String spotifyQuery) async {
+    final choice = await showDialog<String>(
+      context: context,
+      builder: (ctx) => Directionality(
+        textDirection: TextDirection.rtl,
+        child: AlertDialog(
+          backgroundColor: pal.card,
+          title: Text('باز کردن در',
+              style: TextStyle(color: pal.cream, fontFamily: 'Vazirmatn')),
+          content: Text('کجا باز شود؟',
+              style: TextStyle(color: pal.muted, fontFamily: 'Vazirmatn')),
+          actions: [
+            TextButton(
+              onPressed: deezerUrl.isEmpty
+                  ? null
+                  : () => Navigator.pop(ctx, 'deezer'),
+              child: Text('دیزر',
+                  style: TextStyle(color: kGold, fontFamily: 'Vazirmatn')),
+            ),
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, 'spotify'),
+              child: Text('اسپاتیفای',
+                  style: TextStyle(color: kGold, fontFamily: 'Vazirmatn')),
+            ),
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: Text('انصراف',
+                  style: TextStyle(color: pal.muted, fontFamily: 'Vazirmatn')),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (choice == 'deezer') {
+      await _openLink(deezerUrl);
+    } else if (choice == 'spotify') {
+      await _openLink(spotifySearchUrl(spotifyQuery));
+    }
+  }
+
+  static final Map<String, Future<List<int>?>> _imageCache = {};
+
+  /// عکس شبکه با کش دیسکی هفت‌روزه (کاور کشف و پروفایل خواننده)؛
+  /// خطا یعنی null و کاشی حرف اول.
+  static Future<List<int>?> _loadCachedImage(String url) {
+    return _imageCache.putIfAbsent(url, () async {
+      final dir = Directory(
+          '${Directory.systemTemp.path}/tagnava_mood_image_cache');
+      final file = File(
+          '${dir.path}/${base64Url.encode(utf8.encode(url)).replaceAll('=', '')}');
+      bool isImage(List<int> b) =>
+          b.length > 8 &&
+          ((b[0] == 0xFF && b[1] == 0xD8 && b[2] == 0xFF) ||
+              (b[0] == 0x89 && b[1] == 0x50 && b[2] == 0x4E));
+      try {
+        if (await file.exists() &&
+            DateTime.now().difference(await file.lastModified()) <
+                const Duration(days: 7)) {
+          final cached = await file.readAsBytes();
+          if (isImage(cached)) return cached;
+        }
+      } catch (_) {}
+      try {
+        final client = HttpClient()
+          ..connectionTimeout = const Duration(seconds: 5);
+        final request = await client.getUrl(Uri.parse(url));
+        request.headers.set(HttpHeaders.userAgentHeader, 'TagNava/1.4');
+        final response =
+            await request.close().timeout(const Duration(seconds: 5));
+        if (response.statusCode != 200) return null;
+        final data = await response.fold<List<int>>(
+            [], (all, chunk) => all..addAll(chunk));
+        if (!isImage(data)) return null;
+        try {
+          await dir.create(recursive: true);
+          await file.writeAsBytes(data, flush: true);
+        } catch (_) {}
+        return data;
+      } catch (_) {
+        return null;
+      }
+    });
+  }
+
+  Widget _cover({List<int>? bytes, String url = '', String name = ''}) {
+    const size = 52.0;
+    Widget child;
+    if (url.isNotEmpty) {
+      child = FutureBuilder<List<int>?>(
+        future: _loadCachedImage(url),
+        builder: (context, snapshot) {
+          final data = snapshot.data;
+          if (data != null && data.isNotEmpty) {
+            return Image.memory(Uint8List.fromList(data),
+                width: size, height: size, fit: BoxFit.cover,
+                errorBuilder: (_, __, ___) => _letter(name, size));
+          }
+          if (bytes != null && bytes.isNotEmpty) {
+            return Image.memory(Uint8List.fromList(bytes),
+                width: size, height: size, fit: BoxFit.cover,
+                errorBuilder: (_, __, ___) => _letter(name, size));
+          }
+          return _letter(name, size);
+        },
+      );
+    } else if (bytes != null && bytes.isNotEmpty) {
+      child = Image.memory(Uint8List.fromList(bytes),
+          width: size, height: size, fit: BoxFit.cover,
+          errorBuilder: (_, __, ___) => _letter(name, size));
+    } else {
+      child = _letter(name, size);
+    }
+    return ClipRRect(borderRadius: BorderRadius.circular(10), child: child);
+  }
+
+  Widget _letter(String name, double size) {
+    final letter = name.isEmpty ? '♪' : name[0].toUpperCase();
+    final hue = (name.hashCode.abs() % 360).toDouble();
+    return Container(
+      width: size, height: size,
+      color: HSLColor.fromAHSL(1, hue, 0.45, 0.32).toColor(),
+      alignment: Alignment.center,
+      child: Text(letter,
+          style: TextStyle(
+              color: pal.cream, fontSize: size * 0.45,
+              fontWeight: FontWeight.w700)),
+    );
+  }
+
+  Widget _sectionTitle(String title, {bool? refreshSongs}) => Padding(
+        padding: const EdgeInsets.fromLTRB(4, 20, 4, 8),
+        child: Row(children: [
+          Text(title,
+              style: TextStyle(color: kGold, fontWeight: FontWeight.w800,
+                  fontSize: 16)),
+          Spacer(),
+          if (refreshSongs != null)
+            TextButton.icon(
+              onPressed: () => _refreshList(refreshSongs),
+              icon: Icon(Icons.refresh, size: 18, color: kGold),
+              label: Text('تازه‌سازی',
+                  style: TextStyle(color: kGold, fontFamily: 'Vazirmatn')),
+            ),
+        ]),
+      );
+
+  Widget _note(String text) => Padding(
+        padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 4),
+        child: Text(text, style: TextStyle(color: pal.muted)),
+      );
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: pal.bg,
+      appBar: AppBar(
+        backgroundColor: pal.card,
+        foregroundColor: pal.cream,
+        leading: IconButton(
+          icon: Icon(Icons.arrow_back),
+          onPressed: () => Navigator.maybePop(context),
+        ),
+        title: Text('حال‌وهوا',
+            style: TextStyle(fontFamily: 'Vazirmatn')),
+      ),
+      body: SafeArea(
+        child: loading
+            ? Center(
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    CircularProgressIndicator(color: kGold),
+                    SizedBox(height: 16),
+                    Text(
+                        _total == 0
+                            ? 'در حال شناسایی آهنگ‌ها…'
+                            : 'در حال شناسایی آهنگ‌ها… '
+                                '${faNum(_done)} از ${faNum(_total)}',
+                        style: TextStyle(color: pal.cream)),
+                  ],
+                ),
+              )
+            : songs.isEmpty
+                ? Center(
+                    child: Padding(
+                      padding: const EdgeInsets.all(24),
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Icon(Icons.mood, size: 72, color: pal.muted),
+                          SizedBox(height: 16),
+                          Text(
+                              widget.folders.isEmpty && widget.sample == null
+                                  ? 'اول پوشه‌ی آهنگ‌ها را انتخاب کن'
+                                  : 'تگی پیدا نشد',
+                              style: TextStyle(color: pal.cream,
+                                  fontSize: 17,
+                                  fontWeight: FontWeight.w700)),
+                        ],
+                      ),
+                    ),
+                  )
+                : ListView(
+                    padding: const EdgeInsets.fromLTRB(20, 16, 20, 28),
+                    children: [
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: [
+                          for (final id in moodChipIds)
+                            ChoiceChip(
+                              label: Text(moodLabels[id]!),
+                              selected: mood == id,
+                              onSelected: (_) {
+                                if (mood == id) return;
+                                setState(() {
+                                  mood = id;
+                                  _songOffset = 0;
+                                  _artistOffset = 0;
+                                  discoveries = widget.sample != null
+                                      ? _freshSample(id)
+                                      : [];
+                                });
+                                // کشف تازه برای هر حال جدا گرفته می‌شود
+                                // (کش Deezer یعنی تعویض چیپ سریع است)؛
+                                // مرتب‌سازی دوباره‌ی همان لیست قبلی
+                                // همان آهنگ‌ها را در هر حال نشان می‌داد.
+                                if (widget.sample == null &&
+                                    widget.online &&
+                                    eligible.isNotEmpty) {
+                                  _discover(eligible);
+                                }
+                              },
+                              labelStyle: TextStyle(
+                                  fontFamily: 'Vazirmatn',
+                                  color: mood == id
+                                      ? const Color(0xFF2A1A05)
+                                      : pal.cream,
+                                  fontWeight: FontWeight.w700),
+                              selectedColor: kGold,
+                              backgroundColor: pal.card,
+                              visualDensity: VisualDensity.compact,
+                              labelPadding:
+                                  const EdgeInsets.symmetric(horizontal: 4),
+                              side: BorderSide(color: pal.border),
+                              showCheckmark: false,
+                            ),
+                        ],
+                      ),
+                      _sectionTitle('آهنگ‌ها', refreshSongs: true),
+
+                      if (!widget.online)
+                        _note(widget.onlineToggleOn
+                            ? 'برای کشف‌های تازه قوانین را بپذیر'
+                            : 'جستجوی آنلاین خاموش است')
+                      else if (discovering)
+                        Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 12),
+                          child: Row(children: [
+                            SizedBox(
+                              width: 20, height: 20,
+                              child: CircularProgressIndicator(
+                                  color: kGold, strokeWidth: 2.5),
+                            ),
+                            SizedBox(width: 12),
+                            Text('در حال پیدا کردن آهنگ‌های تازه…',
+                                style: TextStyle(color: pal.muted)),
+                          ]),
+                        )
+                      else if (discoveries.isEmpty)
+                        _note('آهنگ تازه‌ای پیدا نشد')
+                      else
+                        for (final track in discoveries.take(5))
+                          ListTile(
+                            contentPadding:
+                                const EdgeInsets.symmetric(vertical: 4),
+                            leading: _cover(
+                                url: track.coverUrl, name: track.artist),
+                            title: Text(track.title,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(color: pal.cream)),
+                            subtitle: Text(track.artist,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(color: pal.muted)),
+                            trailing:
+                                Icon(Icons.open_in_new, color: kGold),
+                            onTap: () => _chooseLink(track.link,
+                                '${track.artist} ${track.title}'),
+                          ),
+                      _sectionTitle('خواننده‌ها', refreshSongs: false),
+                      if (_artistPicks.isEmpty)
+                        _note('خواننده‌ای پیدا نشد')
+                      else
+                        for (final artist in _artistPicks)
+                          ListTile(
+                            contentPadding:
+                                const EdgeInsets.symmetric(vertical: 4),
+                            leading: _cover(
+                                url: artist.pictureUrl,
+                                bytes: artist.coverBytes,
+                                name: artist.name),
+                            title: Text(artist.name,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(color: pal.cream)),
+                            trailing:
+                                Icon(Icons.open_in_new, color: kGold),
+                            onTap: () =>
+                                _chooseLink(artist.link, artist.name),
+                          ),
                     ],
                   ),
       ),
