@@ -222,13 +222,15 @@ STATUS_COLORS = {"certain": "#3ecf8e", "uncertain": "#f0b35e",
 PILL_LABELS = {**LABELS, "duplicate": "تکراری"}
 
 # پالت: زغال عمیق + شرابی + طلایی
-INK = "#0d0a0b"
+INK = "#0c090b"
+ORANGE = "#ff7a1a"      # نارنجی ساندکلاد؛ با طلایی گرادیان می‌سازد
+ORANGE_GOLD = "#f59e2e"
 PANEL = "rgba(255,255,255,0.07)"
 LINE = "rgba(255,255,255,0.16)"
 GOLD = "#e8b34b"
 CREAM = "#f7ead2"
 MUTED = "#b8a6a0"
-APP_VERSION = "1.4.0"
+APP_VERSION = "1.5.0"
 REPO_URL = "https://github.com/iGhermezi/tagnava"
 SUPPORT_EMAIL = "tagnava@muse.ai"
 CARD_NUMBER = "6219861992194471"
@@ -241,51 +243,54 @@ QWidget {{ color: #f5efe9;
            font-size: 14px; background: transparent; }}
 QLabel {{ background: transparent; }}
 QLabel#tagline {{ font-size: 13px; }}
-QLabel#brand {{ font-size: 30px; font-weight: 800; color: {CREAM};
+QLabel#brand {{ font-size: 32px; font-weight: 800; color: {CREAM};
                 letter-spacing: 0.5px; }}
 QLabel#tagline {{ font-size: 13px; }}
 QLabel#brandSub {{ color: {MUTED}; font-size: 12.5px; }}
 QLabel#navHead {{ color: #8a7670; font-size: 11px; font-weight: bold; }}
-QLabel#navItem {{ color: #cbb8b0; font-size: 14px; padding: 9px 14px;
-                  border-radius: 12px; background: transparent; }}
+QLabel#navItem {{ color: #cbb8b0; font-size: 14px; font-weight: 600;
+                  padding: 9px 16px;
+                  border-radius: 21px; background: transparent; }}
 QLabel#navItemActive {{ color: {CREAM}; font-size: 14px; font-weight: bold;
-    padding: 9px 14px; border-radius: 12px;
+    padding: 9px 16px; border-radius: 21px;
     background: qlineargradient(x1:0,y1:0,x2:1,y2:0,
-        stop:0 rgba(150,36,54,0.85), stop:1 rgba(94,18,32,0.85));
+        stop:0 rgba(150,36,54,0.92), stop:0.72 rgba(122,31,43,0.92),
+        stop:1 rgba(255,122,26,0.75));
     border: 1px solid rgba(255,205,150,0.28); }}
-QLabel#statNum {{ font-size: 26px; font-weight: 800; }}
-QLabel#statLab {{ color: {MUTED}; font-size: 12.5px; font-weight: 500; }}
-QLabel#heroTitle {{ font-size: 37px; font-weight: 800; color: #fff7e8; }}
-QLabel#heroSub {{ color: #c9ada2; font-size: 13px; }}
-QPushButton#githubBtn {{ color: #cbb8b0; font-size: 13.5px; font-weight: 600;
-    padding: 9px 14px; border-radius: 12px; background: transparent;
+QLabel#statNum {{ font-size: 28px; font-weight: 800; }}
+QLabel#statLab {{ color: {MUTED}; font-size: 12px; font-weight: 600; }}
+QLabel#heroTitle {{ font-size: 38px; font-weight: 800; color: #fff7e8; }}
+QLabel#heroSub {{ color: #c9ada2; font-size: 13.5px; font-weight: 500; }}
+QPushButton#githubBtn {{ color: #cbb8b0; font-size: 13.5px; font-weight: 700;
+    padding: 9px 16px; border-radius: 21px; background: transparent;
     border: 1px solid rgba(255,255,255,0.10); text-align: right; }}
 QPushButton#githubBtn:hover {{ color: {CREAM};
     background: rgba(255,240,215,0.07);
     border-color: rgba(232,179,75,0.55); }}
 QLabel#phase {{ color: {MUTED}; font-size: 13px; }}
 QFrame#glass {{ background: transparent; border: none; }}
-QLineEdit {{ background: rgba(0,0,0,0.28);
-             border: 1px solid rgba(255,255,255,0.18);
-             border-radius: 12px; padding: 12px 16px; font-size: 14px;
+QLineEdit {{ background: rgba(255,255,255,0.065);
+             border: 1px solid rgba(255,255,255,0.10);
+             border-radius: 21px; padding: 10px 20px; font-size: 14px;
              selection-background-color: #7a1f2b; }}
-QLineEdit:focus {{ border-color: rgba(232,179,75,0.8); }}
-QPushButton {{ background: rgba(255,255,255,0.06);
-               border: 1px solid rgba(255,255,255,0.15);
-               border-radius: 12px;
-               padding: 12px 22px; font-size: 14px; font-weight: 500; }}
-QPushButton:hover {{ background: rgba(255,240,215,0.11);
-                     border-color: rgba(232,179,75,0.55); }}
+QLineEdit:focus {{ background: rgba(255,255,255,0.09);
+                   border-color: rgba(255,122,26,0.85); }}
+QPushButton {{ background: rgba(255,255,255,0.075);
+               border: 1px solid rgba(255,255,255,0.09);
+               border-radius: 21px;
+               padding: 10px 24px; font-size: 14px; font-weight: 700; }}
+QPushButton:hover {{ background: rgba(255,240,215,0.14);
+                     border-color: rgba(245,158,46,0.65); }}
 QPushButton:pressed {{ background: rgba(255,255,255,0.05); }}
 QPushButton:disabled {{ color: rgba(200,180,170,0.45);
     background: rgba(255,255,255,0.035);
     border-color: rgba(255,255,255,0.08); }}
-QPushButton#primary {{ background: qlineargradient(x1:0,y1:0,x2:0,y2:1,
-        stop:0 #f2c96b, stop:1 #d99a2b);
-        color: #2a1c04; border: 1px solid rgba(255,240,200,0.5);
+QPushButton#primary {{ background: qlineargradient(x1:0,y1:0,x2:1,y2:0,
+        stop:0 #ff7a1a, stop:0.55 #f59e2e, stop:1 #e8b34b);
+        color: #2a1c04; border: 1px solid rgba(255,240,200,0.45);
         font-weight: 800; }}
-QPushButton#primary:hover {{ background: qlineargradient(x1:0,y1:0,x2:0,y2:1,
-        stop:0 #ffedbb, stop:0.42 #ffd97e, stop:1 #e8ab3a); }}
+QPushButton#primary:hover {{ background: qlineargradient(x1:0,y1:0,x2:1,y2:0,
+        stop:0 #ff8f3d, stop:0.55 #ffb03a, stop:1 #f2c96b); }}
 QPushButton#primary:disabled {{ background: rgba(232,179,75,0.22);
                                 color: rgba(42,28,4,0.55);
                                 border-color: rgba(255,240,200,0.25); }}
@@ -295,29 +300,30 @@ QProgressBar {{ background: rgba(255,255,255,0.10);
                 color: transparent; font-size: 1px; }}
 QProgressBar::chunk {{ border-radius: 5px;
     background: qlineargradient(x1:0,y1:0,x2:1,y2:0,
-        stop:0 #7a1f2b, stop:0.6 #c0392b, stop:1 {GOLD}); }}
+        stop:0 #7a1f2b, stop:0.45 #ff7a1a, stop:1 {GOLD}); }}
 QTableWidget {{ background: transparent; border: none;
-                alternate-background-color: rgba(255,255,255,0.02);
+                alternate-background-color: rgba(255,255,255,0.025);
                 gridline-color: rgba(255,255,255,0.0); }}
-QTableWidget::item {{ padding: 4px 10px; border: none;
-                      border-bottom: 1px solid rgba(255,255,255,0.055); }}
-QTableWidget::item:hover {{ background: rgba(255,240,215,0.05); }}
+QTableWidget::item {{ padding: 6px 12px; border: none;
+                      border-bottom: 1px solid rgba(255,255,255,0.06); }}
+QTableWidget::item:hover {{ background: rgba(255,240,215,0.06); }}
 QHeaderView::section {{ background: transparent; color: #9b857e;
-    border: none; border-bottom: 1px solid rgba(255,255,255,0.16);
-    padding: 12px 10px; font-size: 12px; font-weight: bold; }}
-QComboBox {{ background: rgba(0,0,0,0.30);
-             border: 1px solid rgba(245,184,76,0.55);
-             border-radius: 10px; padding: 6px 10px; }}
+    border: none; border-bottom: 1px solid rgba(255,255,255,0.14);
+    padding: 11px 12px; font-size: 11.5px; font-weight: 800; }}
+QComboBox {{ background: rgba(255,255,255,0.07);
+             border: 1px solid rgba(245,158,46,0.45);
+             border-radius: 18px; padding: 7px 14px; font-weight: 600; }}
 QComboBox::drop-down {{ border: none; width: 22px; }}
 QComboBox QAbstractItemView {{ background: #1d1216; color: #f5efe9;
     border: 1px solid {LINE}; selection-background-color: #7a1f2b;
     outline: none; }}
-QCheckBox::indicator {{ width: 20px; height: 20px; border-radius: 6px;
+QCheckBox::indicator {{ width: 20px; height: 20px; border-radius: 7px;
     border: 1.5px solid rgba(255,255,255,0.35);
     background: rgba(0,0,0,0.25); }}
 QCheckBox::indicator:hover {{ border-color: {GOLD}; }}
-QCheckBox::indicator:checked {{ background: {GOLD};
-    border-color: {GOLD}; image: none; }}
+QCheckBox::indicator:checked {{ background: qlineargradient(
+        x1:0,y1:0,x2:1,y2:1, stop:0 #ff7a1a, stop:1 {GOLD});
+    border-color: rgba(255,240,200,0.6); image: none; }}
 QCheckBox::indicator:indeterminate {{ background: qlineargradient(
         x1:0,y1:0,x2:1,y2:0, stop:0 {GOLD}, stop:0.5 {GOLD},
         stop:0.51 rgba(0,0,0,0.25), stop:1 rgba(0,0,0,0.25));
@@ -327,7 +333,7 @@ QCheckBox::indicator:disabled {{ border-color: rgba(255,255,255,0.14);
 QScrollBar:vertical {{ background: transparent; width: 10px; margin: 4px 2px; }}
 QScrollBar::handle:vertical {{ background: rgba(255,255,255,0.16);
     border-radius: 5px; min-height: 40px; }}
-QScrollBar::handle:vertical:hover {{ background: rgba(232,179,75,0.55); }}
+QScrollBar::handle:vertical:hover {{ background: rgba(245,158,46,0.65); }}
 QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {{ height: 0; }}
 QScrollBar:horizontal {{ background: transparent; height: 10px; }}
 QScrollBar::handle:horizontal {{ background: rgba(255,255,255,0.16);
@@ -335,28 +341,32 @@ QScrollBar::handle:horizontal {{ background: rgba(255,255,255,0.16);
 QScrollBar::add-line:horizontal, QScrollBar::sub-line:horizontal {{ width: 0; }}
 QMessageBox {{ background: #1d1216; }}
 QDialog {{ background: #1d1216; }}
-QLabel#settingsSection {{ color: {GOLD}; font-size: 13px; font-weight: 800; }}
+QLabel#settingsSection {{ color: #f59e2e; font-size: 12.5px; font-weight: 800; }}
 QLabel#supportEmail {{ color: #fff7e8; font-size: 16px; font-weight: 700; }}
 QLabel#supportCopied {{ color: #3ecf8e; font-size: 13px; font-weight: 700; }}
 QToolTip {{ background: #241419; color: #f5efe9;
             border: 1px solid rgba(232,179,75,0.4); padding: 6px 10px;
             border-radius: 8px; }}
-QLabel#sumTitle {{ font-size: 17px; font-weight: 800; color: {CREAM}; }}
-QLabel#sumBig {{ font-size: 30px; font-weight: 800; color: {GOLD}; }}
+QLabel#sumTitle {{ font-size: 18px; font-weight: 800; color: {CREAM}; }}
+QLabel#sumBig {{ font-size: 30px; font-weight: 800; color: #f59e2e; }}
 QLabel#sumLab {{ color: {MUTED}; font-size: 12px; }}
-QLabel#groupTitle {{ font-size: 12.5px; font-weight: 800; color: #fff7e8; }}
+QLabel#groupTitle {{ font-size: 12.5px; font-weight: 700; color: #fff7e8; }}
 QLabel#groupDesc {{ color: {MUTED}; font-size: 11.5px; }}
-QFrame#groupCard {{ background: rgba(255,255,255,0.045);
-    border: 1px solid rgba(255,255,255,0.10); border-radius: 14px; }}
+QFrame#groupCard {{ background: rgba(255,255,255,0.055);
+    border: 1px solid rgba(255,255,255,0.07); border-radius: 16px; }}
+QFrame#groupCard:hover {{ background: rgba(255,240,215,0.085);
+    border-color: rgba(245,158,46,0.40); }}
+QScrollArea {{ background: transparent; border: none; }}
 QLabel#percent {{ font-size: 62px; font-weight: 800; color: {GOLD}; }}
 QLabel#applyTitle {{ font-size: 22px; font-weight: 800; color: #fff7e8; }}
 QLabel#applyCounts {{ color: #e6cfc4; font-size: 14px; font-weight: 500; }}
-QFrame#currentCard {{ background: rgba(122,31,43,0.30);
-    border: 1px solid rgba(232,179,75,0.45); border-radius: 16px; }}
+QFrame#currentCard {{ background: qlineargradient(x1:0,y1:0,x2:1,y2:0,
+        stop:0 rgba(122,31,43,0.55), stop:1 rgba(255,122,26,0.22));
+    border: 1px solid rgba(245,158,46,0.50); border-radius: 20px; }}
 QLabel#currentName {{ font-size: 17px; font-weight: 800; color: #fff7e8; }}
 QLabel#currentStage {{ color: {GOLD}; font-size: 13.5px; font-weight: 700; }}
 QListWidget {{ background: transparent; border: none; outline: none; }}
-QListWidget::item {{ border: none; border-radius: 12px; padding: 2px; }}
+QListWidget::item {{ border: none; border-radius: 16px; padding: 2px; }}
 QListWidget::item:selected {{ background: transparent; }}
 QLabel#doneCheck {{ font-size: 44px; font-weight: 800; color: #3ecf8e;
     border: 2px solid rgba(62,207,142,0.55); border-radius: 42px;
@@ -365,34 +375,41 @@ QLabel#doneTitle {{ font-size: 26px; font-weight: 800; color: #fff7e8; }}
 QLabel#doneSub {{ color: #e6cfc4; font-size: 14px; }}
 QPushButton#danger {{ border-color: rgba(251,122,147,0.5);
                       color: #fb7a93; }}
-QPushButton#drawerRow {{ color: #f5efe9; font-size: 15px; font-weight: 500;
-    padding: 13px 14px; border-radius: 12px; background: transparent;
+QPushButton#drawerRow {{ color: #f5efe9; font-size: 14px; font-weight: 600;
+    padding: 12px 4px; border-radius: 14px; background: transparent;
     border: none; text-align: right; }}
-QPushButton#drawerRow:hover {{ background: rgba(255,240,215,0.08); }}
-QLabel#drawerRowIcon {{ color: #f5efe9; font-size: 16px; }}
-QLabel#drawerRowText {{ color: #f5efe9; font-size: 15px; font-weight: 500; }}
-QFrame#folderChip {{ background: rgba(255,255,255,0.05);
-    border: 1px solid rgba(255,255,255,0.12); border-radius: 12px; }}
+QPushButton#drawerRow:hover {{ background: qlineargradient(x1:0,y1:0,x2:1,y2:0,
+        stop:0 rgba(150,36,54,0.38), stop:1 rgba(255,122,26,0.16)); }}
+QFrame#toggleRow {{ border-radius: 14px; background: transparent; }}
+QFrame#toggleRow:hover {{ background: qlineargradient(x1:0,y1:0,x2:1,y2:0,
+        stop:0 rgba(150,36,54,0.38), stop:1 rgba(255,122,26,0.16)); }}
+QLabel#drawerRowText {{ color: #f5efe9; font-size: 14px; font-weight: 600; }}
+QFrame#folderChip {{ background: rgba(255,255,255,0.06);
+    border: 1px solid rgba(255,255,255,0.10); border-radius: 18px; }}
 QLabel#folderPath {{ color: #e6cfc4; font-size: 12.5px; }}
-QPushButton#chipX {{ padding: 2px 10px; border-radius: 9px; font-size: 14px; }}
-QLabel#tasteTitle {{ font-size: 26px; font-weight: 800; color: #fff7e8; }}
-QLabel#tasteSummary {{ color: #e6cfc4; font-size: 15px; }}
-QLabel#tasteHead {{ font-size: 15px; font-weight: 800; color: #fff7e8; }}
-QLabel#tasteRow {{ color: #f5efe9; font-size: 13.5px; }}
-QLabel#tastePct {{ color: #b8a6a0; font-size: 12.5px; }}
-QPushButton#moodChip {{ padding: 9px 20px; border-radius: 20px;
-    font-size: 14px; font-weight: 600; }}
+QPushButton#chipX {{ padding: 2px 10px; border-radius: 11px; font-size: 14px; }}
+QLabel#tasteTitle {{ font-size: 30px; font-weight: 800; color: #fff7e8; }}
+QLabel#tasteSummary {{ color: #e6cfc4; font-size: 14.5px; font-weight: 500; }}
+QLabel#tasteHead {{ font-size: 16px; font-weight: 800; color: #fff7e8; }}
+QLabel#tasteRow {{ color: #f5efe9; font-size: 14px; font-weight: 600; }}
+QLabel#tastePct {{ color: #f59e2e; font-size: 13px; font-weight: 800; }}
+QPushButton#moodChip {{ padding: 9px 22px; border-radius: 21px;
+    background: rgba(255,255,255,0.07);
+    border: 1px solid rgba(255,255,255,0.08);
+    font-size: 14px; font-weight: 700; }}
+QPushButton#moodChip:hover {{ background: rgba(255,240,215,0.13);
+    border-color: rgba(245,158,46,0.55); }}
 QPushButton#moodChip:checked {{ color: #2a1c04; font-weight: 800;
-    background: qlineargradient(x1:0,y1:0,x2:0,y2:1,
-        stop:0 #f2c96b, stop:1 #d99a2b);
+    background: qlineargradient(x1:0,y1:0,x2:1,y2:0,
+        stop:0 #ff7a1a, stop:0.55 #f59e2e, stop:1 #e8b34b);
     border: 1px solid rgba(255,240,200,0.5); }}
-QFrame#moodRow {{ background: rgba(255,255,255,0.045);
-    border: 1px solid rgba(255,255,255,0.10); border-radius: 14px; }}
+QFrame#moodRow {{ background: rgba(255,255,255,0.05);
+    border: 1px solid rgba(255,255,255,0.06); border-radius: 18px; }}
 QFrame#moodRow:hover {{ background: rgba(255,240,215,0.09);
-    border-color: rgba(232,179,75,0.55); }}
-QLabel#moodSongTitle {{ color: #f5efe9; font-size: 14.5px;
-    font-weight: 700; }}
-QLabel#moodSongArtist {{ color: #b8a6a0; font-size: 12.5px; }}
+    border-color: rgba(245,158,46,0.55); }}
+QLabel#moodSongTitle {{ color: #f5efe9; font-size: 15px;
+    font-weight: 800; }}
+QLabel#moodSongArtist {{ color: #b8a6a0; font-size: 12.5px; font-weight: 500; }}
 QLabel#moodNote {{ color: #e6cfc4; font-size: 13.5px; }}
 QPushButton#danger:hover {{ background: rgba(251,122,147,0.12);
                             border-color: rgba(251,122,147,0.8); }}
@@ -433,6 +450,9 @@ def make_style(light):
         ("rgba(0,0,0,0.18)", "rgba(122,31,43,0.08)"),
         ("rgba(200,180,170,0.45)", "rgba(122,92,88,0.55)"),
         ("rgba(122,31,43,0.30)", "rgba(243,217,220,0.65)"),
+        ("rgba(122,31,43,0.55)", "rgba(243,217,220,0.85)"),
+        ("rgba(150,36,54,0.38)", "rgba(243,217,220,0.80)"),
+        ("#f59e2e", "#c96a08"),
     ]:
         css = css.replace(dark, lite)
     # ناوبری فعال شرابی می‌ماند و متنش روشن
@@ -578,9 +598,9 @@ class AuroraWidget(QWidget):
             base.setColorAt(0.5, QColor("#f7efe6"))
             base.setColorAt(1, QColor("#f3d9dc"))
         else:
-            base.setColorAt(0, QColor("#1c0d13"))
+            base.setColorAt(0, QColor("#180c11"))
             base.setColorAt(0.5, QColor(INK))
-            base.setColorAt(1, QColor("#140a10"))
+            base.setColorAt(1, QColor("#100a0e"))
         p.fillRect(pix.rect(), base)
         w, h = self.width(), self.height()
         glows = [  # (x, y, شعاع, رنگ, آلفا) — ملایم، مثل preview3
@@ -590,6 +610,7 @@ class AuroraWidget(QWidget):
             (w * 0.30, h * 0.95, w * 0.40, "#8a5a1e", 55),
             (w * 0.45, -h * 0.30, w * 0.50, "#c0392b", 60),
             (w * 0.12, h * 0.18, w * 0.34, "#e8b34b", 30),
+            (w * 0.04, h * 0.92, w * 0.38, "#ff7a1a", 34),
         ]
         for x, y, r, color, alpha in glows:
             if LIGHT:
@@ -678,115 +699,202 @@ class PanelFrame(QFrame):
         path.addRoundedRect(rect, self.radius, self.radius)
         body = QLinearGradient(0, 0, 0, self.height())
         if LIGHT:
-            body.setColorAt(0, QColor(255, 255, 255, 225))
-            body.setColorAt(1, QColor(247, 239, 230, 235))
+            body.setColorAt(0, QColor(255, 255, 255, 232))
+            body.setColorAt(1, QColor(250, 242, 233, 240))
         else:
-            body.setColorAt(0, QColor(46, 22, 28, 205))
-            body.setColorAt(1, QColor(26, 14, 18, 218))
+            body.setColorAt(0, QColor(34, 22, 27, 228))
+            body.setColorAt(1, QColor(19, 13, 17, 236))
         p.fillPath(path, body)
-        p.setPen(QPen(QColor(122, 31, 43, 48) if LIGHT
-                      else QColor(255, 235, 220, 30), 1))
+        p.setPen(QPen(QColor(122, 31, 43, 42) if LIGHT
+                      else QColor(255, 235, 220, 24), 1))
         p.setBrush(Qt.NoBrush)
         p.drawPath(path)
+        if not self.square and self.width() > 80:
+            # نوار باریک نارنجی→طلایی روی لبه‌ی بالا (امضای ساندکلاد)
+            p.save()
+            p.setClipPath(path)
+            accent = QLinearGradient(0, 0, self.width(), 0)
+            accent.setColorAt(0, _tint(ORANGE, 150 if LIGHT else 190))
+            accent.setColorAt(0.55, _tint(ORANGE_GOLD, 170))
+            accent.setColorAt(1, _tint(GOLD, 60))
+            p.setPen(Qt.NoPen)
+            p.setBrush(accent)
+            p.drawRect(QRectF(self.radius, 0,
+                              self.width() - 2 * self.radius, 2.5))
+            p.restore()
         p.end()
 
 
-class VinylWidget(QWidget):
-    """صفحه‌ی وینیل چرخان: شیارها و لیبل و نت می‌چرخند، برق ثابت می‌ماند.
+def _reduced_motion():
+    """True وقتی کاربر در ویندوز انیمیشن‌ها را خاموش کرده باشد."""
+    if sys.platform != "win32":
+        return False
+    try:
+        import ctypes
+        enabled = ctypes.c_int(1)
+        # SPI_GETCLIENTAREAANIMATION
+        ctypes.windll.user32.SystemParametersInfoW(
+            0x1042, 0, ctypes.byref(enabled), 0)
+        return not enabled.value
+    except Exception:
+        return False
 
-    چرخش از AnimationClock می‌آید: آرام در حالت عادی، تندتر با هاله‌ی
-    طلایی تپنده حین اسکن/اعمال، و توقف نرم در پایان کار.
+
+class TagEmblemWidget(QWidget):
+    """نشان امضای TagNava: تگ زرشکی با بند و موج صدای طلایی، دوبعدی و متحرک.
+
+    حرکت آرام و پیوسته است: تگ مثل آویز تاب می‌خورد و شناور است،
+    میله‌های موج صدا می‌رقصند، برق طلایی هر چند ثانیه از روی تگ
+    رد می‌شود و هاله‌ی نرم پشتش می‌تپد. حین اسکن/اعمال هاله و رقص
+    میله‌ها پررنگ‌تر می‌شوند. با خاموش بودن انیمیشن ویندوز ثابت
+    می‌ماند و وقتی دیده نمی‌شود repaint نمی‌کند.
     """
 
-    def __init__(self, size=168):
+    def __init__(self, size=196):
         super().__init__()
         self.setFixedSize(size, size)
+        self.setAttribute(Qt.WA_TransparentForMouseEvents)
+        self._reduced = _reduced_motion()
         self._clock = AnimationClock.instance()
-        self._clock.tick.connect(self._on_tick)
+        if not self._reduced:
+            self._clock.tick.connect(self._on_tick)
 
     def _on_tick(self):
         if self.isVisible():
             self.update()
 
+    @staticmethod
+    def _tag_path(s):
+        """مسیر تگ در مختصات محلی (مرکز = مبدأ): نوک چپ، گوشه‌های گرد راست."""
+        path = QPainterPath()
+        path.moveTo(-0.34 * s, 0)
+        path.lineTo(-0.16 * s, -0.20 * s)
+        path.lineTo(0.28 * s, -0.20 * s)
+        path.quadTo(0.34 * s, -0.20 * s, 0.34 * s, -0.14 * s)
+        path.lineTo(0.34 * s, 0.14 * s)
+        path.quadTo(0.34 * s, 0.20 * s, 0.28 * s, 0.20 * s)
+        path.lineTo(-0.16 * s, 0.20 * s)
+        path.closeSubpath()
+        return path
+
     def paintEvent(self, _event):
         p = QPainter(self)
         p.setRenderHint(QPainter.Antialiasing)
-        s = self.width()
-        c = s / 2
+        s = float(self.width())
         clock = self._clock
-        # هاله‌ی طلایی تپنده حین کار (اسکن/اعمال)
-        if clock.mode == "active":
-            pulse = 0.5 + 0.5 * math.sin(clock.phase * 3.4)
-            glow = QRadialGradient(c, c, c)
-            glow.setColorAt(0.78, QColor(232, 179, 75, 0))
-            glow.setColorAt(0.94, QColor(232, 179, 75,
-                                         int(34 + 40 * pulse)))
-            glow.setColorAt(1, QColor(232, 179, 75, 0))
-            p.setPen(Qt.NoPen)
-            p.setBrush(glow)
-            p.drawEllipse(self.rect())
-        # سایه و بدنه
+        phase = 1.05 if self._reduced else clock.phase
+        active = clock.mode == "active" and not self._reduced
+        sway = 13.0 + 3.0 * math.sin(2 * math.pi * phase / 4.2)
+        float_y = 0.012 * s * math.sin(2 * math.pi * phase / 2.8 + 1.0)
+        # هاله‌ی طلایی تپنده پشت تگ
+        pulse = 0.5 + 0.5 * math.sin(2 * math.pi * phase / 2.1)
+        glow = QRadialGradient(s / 2, s / 2 + float_y, s * 0.48)
+        base = 46 if active else 26
+        glow.setColorAt(0, QColor(232, 179, 75, int(base + 22 * pulse)))
+        glow.setColorAt(0.65, QColor(156, 36, 56, int(18 + 12 * pulse)))
+        glow.setColorAt(1, QColor(156, 36, 56, 0))
         p.setPen(Qt.NoPen)
-        p.setBrush(QColor(0, 0, 0, 110))
-        p.drawEllipse(6, 10, s - 12, s - 12)
-        body = QRadialGradient(c - s * 0.18, c - s * 0.22, s * 0.72)
-        body.setColorAt(0, QColor("#3a3236"))
-        body.setColorAt(0.55, QColor("#171214"))
-        body.setColorAt(1, QColor("#0a0809"))
-        p.setBrush(body)
-        p.drawEllipse(4, 4, s - 8, s - 8)
-        # شیارها (هم‌مرکز؛ خودشان با چرخش عوض نمی‌شوند)
-        for i in range(9):
-            r = s * (0.30 + i * 0.021)
-            p.setPen(QPen(QColor(255, 255, 255, 14 + (i % 3) * 8), 1))
-            p.setBrush(Qt.NoBrush)
-            p.drawEllipse(int(c - r), int(c - r), int(2 * r), int(2 * r))
-        # --- بخش چرخان: کمان‌های نور روی شیارها + لیبل + نت ---
+        p.setBrush(glow)
+        p.drawEllipse(self.rect())
         p.save()
-        p.translate(c, c)
-        p.rotate(clock.vinyl_angle)
-        for radius_rel, start, span, alpha in (
-                (0.455, 18, 64, 46), (0.40, 150, 44, 34),
-                (0.345, 262, 58, 40)):
-            r = s * radius_rel
-            p.setPen(QPen(QColor(255, 240, 210, alpha), max(2.0, s * 0.012),
-                          Qt.SolidLine, Qt.RoundCap))
-            p.setBrush(Qt.NoBrush)
-            p.drawArc(QRectF(-r, -r, 2 * r, 2 * r),
-                      int(start * 16), int(span * 16))
-        # لیبل شرابی با حلقه‌ی طلایی
-        lr = s * 0.205
-        label = QRadialGradient(-lr * 0.3, -lr * 0.3, lr * 1.6)
-        label.setColorAt(0, QColor("#a52a3a"))
-        label.setColorAt(1, QColor("#5e1220"))
-        p.setPen(Qt.NoPen)
-        p.setBrush(label)
-        p.drawEllipse(QRectF(-lr, -lr, 2 * lr, 2 * lr))
-        p.setPen(QPen(QColor(GOLD), 1.6))
+        p.translate(s / 2, s / 2 + float_y)
+        p.rotate(sway)
+        tag = self._tag_path(s)
+        # بند طلایی: حلقه‌ای از سوراخ تگ به بالا (پشت بدنه)
+        hole = QPointF(-0.235 * s, 0)
+        p.setPen(QPen(QColor(GOLD), max(2.2, s * 0.013),
+                      Qt.SolidLine, Qt.RoundCap))
         p.setBrush(Qt.NoBrush)
-        p.drawEllipse(QRectF(-lr, -lr, 2 * lr, 2 * lr))
-        # نقطه‌ی طلایی روی لبه‌ی لیبل — چرخش را چشمگیر می‌کند
+        string = QPainterPath()
+        string.moveTo(hole + QPointF(-0.01 * s, -0.03 * s))
+        string.cubicTo(QPointF(-0.38 * s, -0.16 * s),
+                       QPointF(-0.34 * s, -0.40 * s),
+                       QPointF(-0.20 * s, -0.40 * s))
+        string.cubicTo(QPointF(-0.07 * s, -0.40 * s),
+                       QPointF(-0.10 * s, -0.16 * s),
+                       hole + QPointF(0.025 * s, -0.025 * s))
+        p.drawPath(string)
+        # سایه‌ی نرم زیر تگ
+        p.save()
+        p.translate(0, 0.028 * s)
         p.setPen(Qt.NoPen)
-        p.setBrush(QColor(GOLD))
-        dr = max(2.4, s * 0.016)
-        p.drawEllipse(QRectF(-dr, -lr * 0.78 - dr, 2 * dr, 2 * dr))
-        # نت موسیقی روی لیبل (با دیسک می‌چرخد)
-        p.setPen(QColor(CREAM))
-        p.setFont(QFont("Segoe UI Symbol", int(s * 0.16)))
-        p.drawText(QRectF(-c, -c, s, s), Qt.AlignCenter, "♪")
+        p.setBrush(QColor(0, 0, 0, 95))
+        p.drawPath(tag)
         p.restore()
-        # برق مورب ثابت روی دیسک چرخان (مثل نور واقعی روی وینیل)
-        sheen = QLinearGradient(0, 0, s, s)
-        sheen.setColorAt(0.32, QColor(255, 255, 255, 0))
-        sheen.setColorAt(0.5, QColor(255, 240, 210, 36))
-        sheen.setColorAt(0.68, QColor(255, 255, 255, 0))
+        # بدنه‌ی زرشکی با لبه‌ی طلایی
+        body = QLinearGradient(-0.34 * s, -0.20 * s, 0.34 * s, 0.20 * s)
+        body.setColorAt(0, QColor("#a52a3a"))
+        body.setColorAt(0.55, QColor("#7a1226"))
+        body.setColorAt(1, QColor("#4d0a18"))
+        p.setPen(QPen(QColor(GOLD), max(2.0, s * 0.012)))
+        p.setBrush(body)
+        p.drawPath(tag)
+        # برق طلایی عبوری، بریده‌شده داخل تگ
+        p.save()
+        p.setClipPath(tag)
+        frac = ((phase + 0.6) / 4.2) % 1.0
+        band_x = (-0.52 + 1.15 * frac) * s
+        shimmer = QLinearGradient(band_x - 0.09 * s, 0,
+                                  band_x + 0.09 * s, 0)
+        shimmer.setColorAt(0, QColor(247, 234, 210, 0))
+        shimmer.setColorAt(0.5, QColor(247, 234, 210, 64))
+        shimmer.setColorAt(1, QColor(247, 234, 210, 0))
         p.setPen(Qt.NoPen)
-        p.setBrush(sheen)
-        p.drawEllipse(4, 4, s - 8, s - 8)
-        # سوراخ وسط
-        p.setBrush(QColor(INK))
-        hr = s * 0.028
-        p.drawEllipse(int(c - hr), int(c - hr), int(2 * hr), int(2 * hr))
+        p.setBrush(shimmer)
+        band = QPainterPath()
+        band.moveTo(band_x - 0.02 * s, -0.24 * s)
+        band.lineTo(band_x + 0.16 * s, -0.24 * s)
+        band.lineTo(band_x + 0.02 * s, 0.24 * s)
+        band.lineTo(band_x - 0.16 * s, 0.24 * s)
+        band.closeSubpath()
+        p.drawPath(band)
+        p.restore()
+        # سوراخ تگ با حلقه‌ی طلایی
+        p.setPen(QPen(QColor(GOLD), max(2.0, s * 0.012)))
+        p.setBrush(QColor("#2a060d"))
+        hr = 0.034 * s
+        p.drawEllipse(QRectF(hole.x() - hr, hole.y() - hr, 2 * hr, 2 * hr))
+        # موج صدای کرم/طلایی؛ میله‌ها با فاز خودشان می‌رقصند
+        base_h = (0.10, 0.17, 0.24, 0.15, 0.27, 0.19, 0.11)
+        amp = 0.42 if active else 0.30
+        for i, h0 in enumerate(base_h):
+            level = 1.0 - amp / 2 + amp * (
+                0.5 + 0.5 * math.sin(phase * 2.4 + i * 0.9))
+            bar_h = min(0.30, h0 * level) * s
+            bar_w = 0.026 * s
+            x = (-0.075 + i * 0.055) * s
+            grad = QLinearGradient(0, -bar_h / 2, 0, bar_h / 2)
+            grad.setColorAt(0, QColor(ORANGE))
+            grad.setColorAt(0.5, QColor(GOLD))
+            grad.setColorAt(1, QColor(CREAM))
+            p.setPen(Qt.NoPen)
+            p.setBrush(grad)
+            p.drawRoundedRect(QRectF(x - bar_w / 2, -bar_h / 2,
+                                     bar_w, bar_h), bar_w / 2, bar_w / 2)
+        # نت کوچک گوشه‌ی بالا-راست تگ (کشیده‌شده، نه فونت)
+        p.setBrush(QColor(CREAM))
+        head = QPointF(0.245 * s, -0.105 * s)
+        p.save()
+        p.translate(head)
+        p.rotate(-20)
+        p.drawEllipse(QRectF(-0.021 * s, -0.014 * s,
+                             0.042 * s, 0.028 * s))
+        p.restore()
+        stem_x = head.x() + 0.018 * s
+        p.setPen(QPen(QColor(CREAM), max(1.8, s * 0.009),
+                      Qt.SolidLine, Qt.RoundCap))
+        p.drawLine(QPointF(stem_x, head.y()),
+                   QPointF(stem_x, head.y() - 0.075 * s))
+        flag = QPainterPath()
+        flag.moveTo(stem_x, head.y() - 0.075 * s)
+        flag.quadTo(stem_x + 0.045 * s, head.y() - 0.062 * s,
+                    stem_x + 0.038 * s, head.y() - 0.018 * s)
+        flag.quadTo(stem_x + 0.024 * s, head.y() - 0.042 * s,
+                    stem_x, head.y() - 0.038 * s)
+        flag.closeSubpath()
+        p.setPen(Qt.NoPen)
+        p.drawPath(flag)
+        p.restore()
         p.end()
 
 
@@ -794,7 +902,7 @@ class EqualizerWidget(QWidget):
     """اکولایزر کوچک: میله‌های طلایی/شرابی که حین اسکن/اعمال می‌رقصند
     و در حالت عادی کوتاه و ثابت‌اند."""
 
-    def __init__(self, width=54, height=30, bars=5):
+    def __init__(self, width=54, height=30, bars=7):
         super().__init__()
         self.setFixedSize(width, height)
         self._bars = bars
@@ -814,25 +922,72 @@ class EqualizerWidget(QWidget):
         p = QPainter(self)
         p.setRenderHint(QPainter.Antialiasing)
         w, h = self.width(), self.height()
-        gap = 4
+        gap = 3
         bar_w = (w - gap * (self._bars - 1)) / self._bars
         phase = self._clock.phase
+        idle = (0.38, 0.72, 0.52, 0.95, 0.60, 0.82, 0.44)
         for i in range(self._bars):
             if self.active:
                 level = 0.30 + 0.70 * abs(math.sin(
                     phase * (2.6 + i * 0.55) + i * 1.35)) \
                     * (0.72 + 0.28 * math.sin(phase * 5.1 + i * 2.2))
             else:
-                level = 0.16 + 0.05 * (i % 3)
+                level = idle[i % len(idle)]
+            # میله‌ها دور محور وسط آینه‌ای‌اند، مثل موج ساندکلاد
             bar_h = max(4.0, h * min(level, 1.0))
             x = i * (bar_w + gap)
-            grad = QLinearGradient(0, h - bar_h, 0, h)
-            grad.setColorAt(0, QColor(GOLD))
+            y = (h - bar_h) / 2
+            grad = QLinearGradient(0, y, 0, y + bar_h)
+            grad.setColorAt(0, QColor(ORANGE))
+            grad.setColorAt(0.5, QColor(GOLD))
             grad.setColorAt(1, QColor("#9c2438"))
             p.setPen(Qt.NoPen)
             p.setBrush(grad)
-            p.drawRoundedRect(QRectF(x, h - bar_h, bar_w, bar_h),
+            p.drawRoundedRect(QRectF(x, y, bar_w, bar_h),
                               bar_w / 2, bar_w / 2)
+        p.end()
+
+
+class GradientRuleWidget(QWidget):
+    """خط باریک گرادیانی شرابی→نارنجی→طلایی با لوزی طلایی وسط.
+
+    جداکننده‌ی تزئینی هیرو و تنظیمات؛ جای نوار موج تکراری را گرفته
+    تا اکولایزر فقط یک جا (بالای هیرو) دیده شود.
+    """
+
+    def __init__(self, height=12):
+        super().__init__()
+        self.setFixedHeight(height)
+        self.setAttribute(Qt.WA_TransparentForMouseEvents)
+
+    def paintEvent(self, _event):
+        p = QPainter(self)
+        p.setRenderHint(QPainter.Antialiasing)
+        w, h = self.width(), self.height()
+        if w < 60:
+            p.end()
+            return
+        cy = h / 2
+        grad = QLinearGradient(0, 0, w, 0)
+        grad.setColorAt(0, _tint("#9c2438", 0))
+        grad.setColorAt(0.18, _tint("#9c2438", 190))
+        grad.setColorAt(0.5, _tint(ORANGE, 220))
+        grad.setColorAt(0.82, _tint(GOLD, 190))
+        grad.setColorAt(1, _tint(GOLD, 0))
+        p.setPen(Qt.NoPen)
+        p.setBrush(grad)
+        p.drawRoundedRect(QRectF(0, cy - 1.4, w, 2.8), 1.4, 1.4)
+        # لوزی طلایی وسط خط، با هاله‌ی نرم
+        d = 4.6
+        p.setBrush(_tint(GOLD, 70))
+        p.drawEllipse(QRectF(w / 2 - d * 1.9, cy - d * 1.9,
+                             d * 3.8, d * 3.8))
+        p.save()
+        p.translate(w / 2, cy)
+        p.rotate(45)
+        p.setBrush(QColor(GOLD))
+        p.drawRoundedRect(QRectF(-d / 2, -d / 2, d, d), 1.2, 1.2)
+        p.restore()
         p.end()
 
 
@@ -953,7 +1108,8 @@ def cover_tile(text, size=40):
     grad.setColorAt(0, base)
     grad.setColorAt(1, deep)
     path = QPainterPath()
-    path.addRoundedRect(0, 0, size, size, 10, 10)
+    radius = max(8.0, size * 0.22)
+    path.addRoundedRect(0, 0, size, size, radius, radius)
     p.fillPath(path, grad)
     gloss = QLinearGradient(0, 0, 0, size)
     gloss.setColorAt(0, QColor(255, 255, 255, 88))
@@ -963,10 +1119,27 @@ def cover_tile(text, size=40):
     p.setPen(QPen(QColor(255, 255, 255, 70), 1))
     p.setBrush(Qt.NoBrush)
     p.drawPath(path)
-    p.setPen(QColor(255, 255, 255, 235))
+    p.setPen(QColor(255, 255, 255, 240))
     letter = next((ch for ch in text if ch.isalpha()), "♪")
-    p.setFont(QFont(FONT_FAMILY, int(size * 0.42), QFont.Bold))
+    font = QFont(FONT_FAMILY, int(size * 0.42))
+    font.setWeight(QFont.ExtraBold)
+    p.setFont(font)
     p.drawText(pix.rect(), Qt.AlignCenter, letter.upper())
+    if size >= 46:
+        # موج کوچک پایین کاشی بزرگ، امضای ساندکلاد روی کاور
+        p.save()
+        p.setClipPath(path)
+        p.setPen(Qt.NoPen)
+        p.setBrush(QColor(255, 255, 255, 120))
+        bw = max(2.0, size * 0.045)
+        total = 5 * bw + 4 * bw * 0.8
+        x0 = (size - total) / 2
+        for i, lvl in enumerate((0.4, 0.75, 1.0, 0.6, 0.85)):
+            bh = size * 0.13 * lvl
+            p.drawRoundedRect(
+                QRectF(x0 + i * bw * 1.8, size - bh - size * 0.07, bw, bh),
+                bw / 2, bw / 2)
+        p.restore()
     p.end()
     return pix
 
@@ -1024,12 +1197,12 @@ class StatusPill(QWidget):
         self.text = PILL_LABELS.get(status, status)
         self.color = QColor(STATUS_COLORS.get(status, "#cccccc"))
         font = QFont(FONT_FAMILY, 9 if compact else 10)
-        font.setWeight(QFont.Medium)
+        font.setWeight(QFont.Bold)
         self._font = font
         text_w = QFontMetrics(font).horizontalAdvance(self.text)
         # نقطه + فاصله + متن + حاشیه‌های دو طرف
-        self.setFixedSize(text_w + (40 if compact else 44),
-                          24 if compact else 30)
+        self.setFixedSize(text_w + (42 if compact else 46),
+                          26 if compact else 32)
 
     def paintEvent(self, _event):
         p = QPainter(self)
@@ -1038,7 +1211,7 @@ class StatusPill(QWidget):
         radius = rect.height() / 2
         # پس‌زمینه‌ی شفاف با گرادیان ملایم عمودی
         grad = QLinearGradient(0, 0, 0, self.height())
-        grad.setColorAt(0, _tint(self.color, 52))
+        grad.setColorAt(0, _tint(self.color, 64))
         grad.setColorAt(1, _tint(self.color, 30))
         path = QPainterPath()
         path.addRoundedRect(rect, radius, radius)
@@ -1052,7 +1225,7 @@ class StatusPill(QWidget):
         p.fillRect(QRectF(0, 0, self.width(), self.height() / 2), sheen)
         p.restore()
         # حاشیه‌ی هم‌رنگ
-        p.setPen(QPen(_tint(self.color, 120), 1))
+        p.setPen(QPen(_tint(self.color, 150), 1))
         p.setBrush(Qt.NoBrush)
         p.drawPath(path)
         # نقطه‌ی درخشان سمت راست (شروع متن فارسی)
@@ -1091,7 +1264,8 @@ def rounded_cover(data, size=40):
     p = QPainter(pix)
     p.setRenderHint(QPainter.Antialiasing)
     path = QPainterPath()
-    path.addRoundedRect(0, 0, size, size, 10, 10)
+    radius = max(8.0, size * 0.22)
+    path.addRoundedRect(0, 0, size, size, radius, radius)
     p.setClipPath(path)
     p.drawImage(0, 0, img)
     p.setClipping(False)
@@ -1450,15 +1624,139 @@ class GearButton(QWidget):
         p.end()
 
 
+class NavIcon(QWidget):
+    """آیکون برداری ردیف‌های منو؛ با QPainter کشیده می‌شود، نه ایموجی/گلیف.
+
+    هر آیکون مربوط به بخش خودش است (قلب=سلیقه، صورتک=حال‌وهوا،
+    سپر=حریم خصوصی و…) و همه با یک ضخامت و رنگ طلایی، داخل دایره‌ی
+    نرم هم‌سبک نشان اندروید (iconBadge) کشیده می‌شوند.
+    """
+
+    def __init__(self, name, parent=None):
+        super().__init__(parent)
+        self._name = name
+        self.setFixedSize(32, 32)
+
+    def paintEvent(self, _event):
+        p = QPainter(self)
+        p.setRenderHint(QPainter.Antialiasing)
+        gold = QColor("#c96a08" if LIGHT else "#f59e2e")
+        p.setPen(Qt.NoPen)
+        bg = QColor(gold)
+        bg.setAlpha(56 if LIGHT else 41)
+        p.setBrush(bg)
+        p.drawEllipse(QRectF(0, 0, 32, 32))
+        # فضای طراحی ۲۴×۲۴ وسط دایره
+        p.translate(4, 4)
+        pen = QPen(gold, 1.9, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin)
+        p.setPen(pen)
+        p.setBrush(Qt.NoBrush)
+        name = self._name
+
+        def path(*pts):
+            q = QPainterPath(QPointF(*pts[0]))
+            for pt in pts[1:]:
+                q.lineTo(QPointF(*pt))
+            return q
+
+        def heart(cx, cy, s):
+            q = QPainterPath(QPointF(cx, cy + 0.32 * s))
+            q.cubicTo(cx - 0.55 * s, cy - 0.05 * s, cx - 0.38 * s,
+                      cy - 0.48 * s, cx - 0.16 * s, cy - 0.48 * s)
+            q.cubicTo(cx - 0.05 * s, cy - 0.48 * s, cx, cy - 0.40 * s,
+                      cx, cy - 0.30 * s)
+            q.cubicTo(cx, cy - 0.40 * s, cx + 0.05 * s, cy - 0.48 * s,
+                      cx + 0.16 * s, cy - 0.48 * s)
+            q.cubicTo(cx + 0.38 * s, cy - 0.48 * s, cx + 0.55 * s,
+                      cy - 0.05 * s, cx, cy + 0.32 * s)
+            return q
+
+        if name == "taste":  # قلب: سلیقه‌ی من
+            p.drawPath(heart(12, 12.5, 17))
+        elif name == "mood":  # صورتک خندان: حال‌وهوا
+            p.drawEllipse(QRectF(4, 4, 16, 16))
+            p.setBrush(gold)
+            p.drawEllipse(QRectF(8.2, 9.2, 1.9, 1.9))
+            p.drawEllipse(QRectF(13.9, 9.2, 1.9, 1.9))
+            p.setBrush(Qt.NoBrush)
+            p.drawArc(QRectF(7.5, 9, 9, 8), 200 * 16, 140 * 16)
+        elif name == "restore":  # ساعت با پیکان برگشت: بازگردانی از بکاپ
+            p.drawArc(QRectF(4.5, 4.5, 15, 15), 55 * 16, 300 * 16)
+            p.drawPath(path((4.2, 4.6), (4.6, 9.2), (9.0, 8.4)))
+            p.drawPath(path((12, 8.2), (12, 12.2), (15.2, 14)))
+        elif name == "theme":  # خورشید: تم روشن
+            p.drawEllipse(QRectF(8, 8, 8, 8))
+            for i in range(8):
+                a = math.radians(i * 45)
+                p.drawLine(QPointF(12 + 6.4 * math.cos(a),
+                                   12 + 6.4 * math.sin(a)),
+                           QPointF(12 + 8.6 * math.cos(a),
+                                   12 + 8.6 * math.sin(a)))
+        elif name == "settings":  # چرخ‌دنده: تنظیمات
+            for i in range(8):
+                a = math.radians(i * 45)
+                p.drawLine(QPointF(12 + 6.2 * math.cos(a),
+                                   12 + 6.2 * math.sin(a)),
+                           QPointF(12 + 8.8 * math.cos(a),
+                                   12 + 8.8 * math.sin(a)))
+            p.setBrush(bg)
+            p.drawEllipse(QRectF(5.2, 5.2, 13.6, 13.6))
+            p.drawEllipse(QRectF(9.6, 9.6, 4.8, 4.8))
+        elif name == "update":  # پیکان دانلود در سینی: بررسی به‌روزرسانی
+            p.drawPath(path((12, 4), (12, 14.5)))
+            p.drawPath(path((7.5, 10.5), (12, 15), (16.5, 10.5)))
+            p.drawPath(path((4.5, 15.5), (4.5, 19.5), (19.5, 19.5),
+                            (19.5, 15.5)))
+        elif name == "support":  # هدست: پشتیبانی
+            p.drawArc(QRectF(4.5, 5, 15, 15), 0, 180 * 16)
+            p.drawRoundedRect(QRectF(3.6, 12, 3.6, 6.4), 1.8, 1.8)
+            p.drawRoundedRect(QRectF(16.8, 12, 3.6, 6.4), 1.8, 1.8)
+            p.drawPath(path((18.6, 18.4), (18.6, 20), (14.5, 20)))
+        elif name == "share":  # سه گره وصل: اشتراک‌گذاری
+            p.drawLine(QPointF(9.2, 10.6), QPointF(14.8, 6.9))
+            p.drawLine(QPointF(9.2, 13.4), QPointF(14.8, 17.1))
+            p.setBrush(bg)
+            for cx, cy in ((6.5, 12), (17.5, 5.5), (17.5, 18.5)):
+                p.drawEllipse(QRectF(cx - 3, cy - 3, 6, 6))
+        elif name == "privacy":  # سپر و تیک: حریم خصوصی
+            q = QPainterPath(QPointF(12, 3.6))
+            q.lineTo(QPointF(18.6, 6))
+            q.cubicTo(18.6, 13, 16, 17.6, 12, 20.4)
+            q.cubicTo(8, 17.6, 5.4, 13, 5.4, 6)
+            q.closeSubpath()
+            p.drawPath(q)
+            p.drawPath(path((9, 11.8), (11.2, 14), (15.2, 9.4)))
+        elif name == "donate":  # قلب بالای دست: حمایت از سازنده
+            p.drawPath(heart(12, 9.6, 13))
+            q = QPainterPath(QPointF(3.8, 16.8))
+            q.cubicTo(7, 20.2, 17, 20.2, 20.2, 16.8)
+            p.drawPath(q)
+        elif name == "github":  # براکت کد: GitHub
+            p.drawPath(path((8.5, 7), (4, 12), (8.5, 17)))
+            p.drawPath(path((15.5, 7), (20, 12), (15.5, 17)))
+            p.drawLine(QPointF(13.4, 5.4), QPointF(10.6, 18.6))
+        elif name == "info":  # دایره و i: نسخه
+            p.drawEllipse(QRectF(4, 4, 16, 16))
+            p.setBrush(gold)
+            p.drawEllipse(QRectF(11.05, 7.4, 1.9, 1.9))
+            p.setBrush(Qt.NoBrush)
+            p.drawLine(QPointF(12, 11.4), QPointF(12, 16.4))
+        elif name == "cloud":  # ابر: جستجوی آنلاین
+            q = QPainterPath(QPointF(7, 18.4))
+            q.cubicTo(3.8, 18.4, 3, 13.8, 6.2, 12.8)
+            q.cubicTo(7, 8.6, 12.4, 6.4, 15.4, 9)
+            q.cubicTo(19.4, 9.4, 20.6, 18.4, 16.8, 18.4)
+            q.closeSubpath()
+            p.drawPath(q)
+        p.end()
+
+
 def _drawer_row_layout(icon, text):
     """چیدمان راست‌چین ردیف منو: آیکون و متن چسبیده به راست، مثل اندروید."""
     lay = QHBoxLayout()
-    lay.setContentsMargins(14, 0, 14, 0)
-    lay.setSpacing(18)
-    icon_lab = QLabel(icon)
-    icon_lab.setObjectName("drawerRowIcon")
-    icon_lab.setFixedWidth(26)
-    icon_lab.setAlignment(Qt.AlignCenter)
+    lay.setContentsMargins(10, 0, 10, 0)
+    lay.setSpacing(10)
+    icon_lab = NavIcon(icon)
     text_lab = QLabel(text)
     text_lab.setObjectName("drawerRowText")
     text_lab.setAlignment(Qt.AlignRight | Qt.AlignAbsolute | Qt.AlignVCenter)
@@ -1502,10 +1800,11 @@ class ClickableFrame(QFrame):
 def make_toggle_row(icon, text, check):
     """ردیف سوییچ با ارتفاع ثابت؛ کل ردیف (متن و آیکون هم) کلیک‌پذیر است."""
     wrap = ClickableFrame(check)
+    wrap.setObjectName("toggleRow")
     wrap.setLayoutDirection(Qt.RightToLeft)
     wrap.setFixedHeight(46)
     lay = _drawer_row_layout(icon, text)
-    lay.setContentsMargins(14, 0, 14, 0)
+    lay.setContentsMargins(10, 0, 10, 0)
     check.setCursor(Qt.PointingHandCursor)
     lay.addWidget(check)
     wrap.setLayout(lay)
@@ -1535,14 +1834,14 @@ class SettingsPanel(QFrame):
         inner = QWidget()
         scroll.setWidget(inner)
         box = QVBoxLayout(inner)
-        box.setContentsMargins(16, 22, 16, 20)
+        box.setContentsMargins(12, 24, 12, 20)
         box.setSpacing(4)
 
         icon_path = resource_dir() / "icon.png"
         if icon_path.exists():
             pic = QLabel()
             pic.setAlignment(Qt.AlignCenter)
-            pic.setPixmap(rounded_icon_pixmap(80, 24))
+            pic.setPixmap(rounded_icon_pixmap(88, 26))
             box.addWidget(pic)
             box.addSpacing(18)
 
@@ -1551,14 +1850,14 @@ class SettingsPanel(QFrame):
             box.addWidget(btn)
             return btn
 
-        row("♥", "سلیقه‌ی من", "taste")
-        row("✦", "حال‌وهوا", "mood")
-        row("↺", "بازگردانی از بکاپ", "restore")
+        row("taste", "سلیقه‌ی من", "taste")
+        row("mood", "حال‌وهوا", "mood")
+        row("restore", "بازگردانی از بکاپ", "restore")
         self.theme_check = QCheckBox()
         self.theme_check.toggled.connect(
             lambda v: self._cb["theme"](v))
-        box.addWidget(make_toggle_row("☀", "تم روشن", self.theme_check))
-        row("⚙", "تنظیمات", "settings")
+        box.addWidget(make_toggle_row("theme", "تم روشن", self.theme_check))
+        row("settings", "تنظیمات", "settings")
 
         divider = QFrame()
         divider.setFrameShape(QFrame.HLine)
@@ -1568,22 +1867,26 @@ class SettingsPanel(QFrame):
         box.addWidget(divider)
         box.addSpacing(10)
 
-        row("⟳", "بررسی به‌روزرسانی", "update")
-        row("✉", "پشتیبانی", "support")
-        row("⤴", "اشتراک‌گذاری برنامه", "share")
-        row("🛡", "حریم خصوصی", "privacy")
-        row("♡", "حمایت از سازنده", "donate")
+        row("update", "بررسی به‌روزرسانی", "update")
+        row("support", "پشتیبانی", "support")
+        row("share", "اشتراک‌گذاری برنامه", "share")
+        row("privacy", "حریم خصوصی", "privacy")
+        row("donate", "حمایت از سازنده", "donate")
         box.addWidget(make_drawer_row(
-            "⎇", "GitHub", lambda: self._cb["github"]()))
+            "github", "GitHub", lambda: self._cb["github"]()))
         self._version = QWidget()
         self._version.setLayoutDirection(Qt.RightToLeft)
         version_lay = _drawer_row_layout(
-            "ⓘ", f"نسخه {fa_num(APP_VERSION)}")
+            "info", f"نسخه {fa_num(APP_VERSION)}")
         version_lay.setContentsMargins(14, 10, 14, 10)
         self._version.setLayout(version_lay)
         box.addWidget(self._version)
         box.addStretch(1)
         self.set_theme(LIGHT)
+
+    def sizeHint(self):
+        # عرض ثابت سایدبار؛ بستن با maximumWidth انجام می‌شود
+        return QSize(self._full_width, super().sizeHint().height())
 
     def toggle(self):
         """سایدبار ثابت است؛ سه‌خط آن را با لغزش پنهان/آشکار می‌کند.
@@ -1613,8 +1916,11 @@ class SettingsPanel(QFrame):
     def set_theme(self, light):
         self.setStyleSheet(
             "#settingsPanel { background: %s;"
-            " border-left: 1px solid rgba(232,179,75,0.35); }"
-            % ("#ffffff" if light else "#26161c"))
+            " border-left: 1px solid rgba(255,122,26,0.35); }"
+            % ("qlineargradient(x1:0,y1:0,x2:0,y2:1,"
+               " stop:0 #fffaf3, stop:1 #f7efe6)" if light else
+               "qlineargradient(x1:0,y1:0,x2:0,y2:1,"
+               " stop:0 #1e1218, stop:1 #120b0f)"))
         for lab in self._version.findChildren(QLabel):
             lab.setStyleSheet(
                 f"color: {muted_color()}; font-size: 13.5px;")
@@ -1725,7 +2031,7 @@ class MoodWorker(QThread):
             pass
         try:
             req = urllib.request.Request(
-                url, headers={"User-Agent": "TagNava/1.4"})
+                url, headers={"User-Agent": f"TagNava/{APP_VERSION}"})
             with urllib.request.urlopen(req, timeout=5) as resp:
                 data = resp.read()
             if not (data[:3] == b"\xff\xd8\xff" or
@@ -1956,7 +2262,7 @@ class MainWindow(QMainWindow):
                 "theme/light", LIGHT)
         self.settings_panel.set_theme(LIGHT)
         self.empty_title.setStyleSheet(
-            f"font-size: 21px; font-weight: 800; color: {text_color()};")
+            f"font-size: 23px; font-weight: 800; color: {text_color()};")
         self._root._base_cache = None
         for w in self.findChildren(QWidget):
             w.update()
@@ -1989,26 +2295,27 @@ class MainWindow(QMainWindow):
         """عرض کم: حاشیه و تیتر کوچک‌تر، ستون‌های جدول متناسب با جا."""
         w = self.width()
         if hasattr(self, "_main_box"):
-            m = 16 if w < 1150 else 28
+            m = 14 if w < 1150 else 22 if w < 1400 else 30
             self._main_box.setContentsMargins(m, 20, m, 18)
-            self._main_box.setSpacing(12 if w < 1150 else 18)
+            self._main_box.setSpacing(12 if w < 1150 else 16 if w < 1400
+                                      else 20)
         if hasattr(self, "hero_title"):
-            size = 23 if w < 1100 else 28 if w < 1400 else 34
+            size = 25 if w < 1100 else 29 if w < 1400 else 38
             self.hero_title.setStyleSheet(
                 f"font-size: {size}px; font-weight: 800;")
         if hasattr(self, "hero_eq"):
-            self.hero_eq.setVisible(w >= 1150)
+            self.hero_eq.setVisible(w >= 1080)
         if hasattr(self, "_stats_layout"):
             self._stats_layout.invalidate()
             self.hero_card.updateGeometry()
         if hasattr(self, "table"):
             avail = self.table.viewport().width()
             if avail > 300:
-                rest = avail - 44 - 128
-                self.table.setColumnWidth(1, int(rest * 0.36))
-                self.table.setColumnWidth(3, int(rest * 0.30))
+                rest = avail - 44 - 140
+                self.table.setColumnWidth(1, int(rest * 0.40))
+                self.table.setColumnWidth(3, int(rest * 0.27))
                 self.table.setColumnWidth(
-                    4, rest - int(rest * 0.36) - int(rest * 0.30))
+                    4, rest - int(rest * 0.40) - int(rest * 0.27))
 
     def hideEvent(self, event):
         # پنجره پنهان = انیمیشن‌ها می‌خوابند تا CPU بی‌خودی مصرف نشود
@@ -2075,10 +2382,10 @@ class MainWindow(QMainWindow):
 
     def _summary_panel(self):
         """خلاصه‌ی تغییرات بعد از اسکن: چه چیزی، برای چند آهنگ، چه می‌شود."""
-        card = PanelFrame(radius=20)
+        card = PanelFrame(radius=24)
         box = QHBoxLayout(card)
-        box.setContentsMargins(24, 16, 24, 16)
-        box.setSpacing(14)
+        box.setContentsMargins(22, 12, 22, 12)
+        box.setSpacing(12)
 
         head = QVBoxLayout()
         head.setSpacing(0)
@@ -2106,7 +2413,7 @@ class MainWindow(QMainWindow):
             frame = QFrame()
             frame.setObjectName("groupCard")
             inner = QVBoxLayout(frame)
-            inner.setContentsMargins(16, 10, 16, 10)
+            inner.setContentsMargins(14, 8, 14, 8)
             inner.setSpacing(3)
             top = QHBoxLayout()
             top.setSpacing(7)
@@ -2214,9 +2521,9 @@ class MainWindow(QMainWindow):
 
 
     def _hero(self):
-        card = PanelFrame(radius=20)
+        card = PanelFrame(radius=24)
         box = QVBoxLayout(card)
-        box.setContentsMargins(22, 16, 22, 16)
+        box.setContentsMargins(24, 14, 24, 12)
         box.setSpacing(6)
         title_row = QHBoxLayout()
         title_row.setSpacing(16)
@@ -2263,6 +2570,8 @@ class MainWindow(QMainWindow):
         self.phase.setObjectName("phase")
         box.addWidget(self.phase)
         box.addLayout(self._stats_bar())
+        box.addSpacing(2)
+        box.addWidget(GradientRuleWidget())
         return card
 
     def _stats_bar(self):
@@ -2273,7 +2582,7 @@ class MainWindow(QMainWindow):
             chip = ClickableFrame()
             chip.setObjectName("groupCard")
             h = QHBoxLayout(chip)
-            h.setContentsMargins(10, 6, 10, 6)
+            h.setContentsMargins(9, 6, 9, 6)
             h.setSpacing(6)
             h.addWidget(GlowDot(STATUS_COLORS[status], 15))
             name = QLabel({"cleaned": "تمیزکردن"}.get(status, label))
@@ -2281,7 +2590,7 @@ class MainWindow(QMainWindow):
             h.addWidget(name)
             num = QLabel("—")
             num.setStyleSheet(
-                f"color: {STATUS_COLORS[status]}; font-size: 14px;"
+                f"color: {STATUS_COLORS[status]}; font-size: 13px;"
                 " font-weight: 800;")
             self.stat_labels[status] = num
             h.addWidget(num)
@@ -2302,7 +2611,7 @@ class MainWindow(QMainWindow):
         chip = ClickableFrame()
         chip.setObjectName("groupCard")
         h = QHBoxLayout(chip)
-        h.setContentsMargins(10, 6, 10, 6)
+        h.setContentsMargins(9, 6, 9, 6)
         h.setSpacing(6)
         h.addWidget(GlowDot(STATUS_COLORS["duplicate"], 15))
         dup_name = QLabel("تکراری‌ها")
@@ -2310,7 +2619,7 @@ class MainWindow(QMainWindow):
         h.addWidget(dup_name)
         self.dup_count_label = QLabel("—")
         self.dup_count_label.setStyleSheet(
-            f"color: {STATUS_COLORS['duplicate']}; font-size: 14px;"
+            f"color: {STATUS_COLORS['duplicate']}; font-size: 13px;"
             " font-weight: 800;")
         h.addWidget(self.dup_count_label)
         self.dup_toggle = QCheckBox()
@@ -2326,9 +2635,9 @@ class MainWindow(QMainWindow):
         return row
 
     def _results_card(self):
-        card = PanelFrame(radius=20)
+        card = PanelFrame(radius=24)
         box = QVBoxLayout(card)
-        box.setContentsMargins(14, 10, 14, 14)
+        box.setContentsMargins(14, 8, 14, 12)
         box.setSpacing(0)
 
         self.stack = QStackedWidget()
@@ -2355,7 +2664,7 @@ class MainWindow(QMainWindow):
         self.table.setTextElideMode(Qt.ElideRight)
         self.table.setWordWrap(True)
         self.table.setColumnWidth(0, 44)
-        self.table.setColumnWidth(2, 128)
+        self.table.setColumnWidth(2, 140)
         self.stack.addWidget(self.table)
         self.applying_page = self._applying_page()
         self.stack.addWidget(self.applying_page)
@@ -2507,8 +2816,15 @@ class MainWindow(QMainWindow):
         self.empty_title = QLabel("هنوز اسکنی انجام نشده")
         self.empty_title.setAlignment(Qt.AlignCenter)
         self.empty_title.setStyleSheet(
-            f"font-size: 21px; font-weight: 800; color: {text_color()};")
+            f"font-size: 23px; font-weight: 800; color: {text_color()};")
         box.addWidget(self.empty_title)
+        # نشان امضای برنامه: تگ طلایی متحرک (AnimationClock).
+        emblem_row = QHBoxLayout()
+        emblem_row.addStretch(1)
+        self.empty_emblem = TagEmblemWidget(196)
+        emblem_row.addWidget(self.empty_emblem)
+        emblem_row.addStretch(1)
+        box.addLayout(emblem_row)
         return wrap
 
     def _actions(self):
@@ -2736,7 +3052,7 @@ class MainWindow(QMainWindow):
         """
         wrap = QWidget()
         box = QVBoxLayout(wrap)
-        box.setContentsMargins(24, 18, 24, 18)
+        box.setContentsMargins(26, 20, 26, 20)
         box.setSpacing(12)
         head = QHBoxLayout()
         title = QLabel("تنظیمات")
@@ -2753,7 +3069,7 @@ class MainWindow(QMainWindow):
         card = QFrame()
         card.setObjectName("groupCard")
         inner = QVBoxLayout(card)
-        inner.setContentsMargins(10, 10, 10, 8)
+        inner.setContentsMargins(12, 12, 12, 10)
         inner.setSpacing(2)
         lab = QLabel("ایمنی")
         lab.setObjectName("settingsSection")
@@ -2761,12 +3077,12 @@ class MainWindow(QMainWindow):
         lab.setContentsMargins(14, 2, 14, 6)
         inner.addWidget(lab)
         inner.addWidget(make_drawer_row(
-            "↺", "بازگردانی از بکاپ", self.restore))
+            "restore", "بازگردانی از بکاپ", self.restore))
         box.addWidget(card)
         card2 = QFrame()
         card2.setObjectName("groupCard")
         inner2 = QVBoxLayout(card2)
-        inner2.setContentsMargins(10, 10, 10, 8)
+        inner2.setContentsMargins(12, 12, 12, 10)
         inner2.setSpacing(2)
         lab2 = QLabel("حریم خصوصی")
         lab2.setObjectName("settingsSection")
@@ -2778,8 +3094,10 @@ class MainWindow(QMainWindow):
         self.settings_online_check.toggled.connect(
             self._set_online_search)
         inner2.addWidget(make_toggle_row(
-            "☁", "جستجوی آنلاین", self.settings_online_check))
+            "cloud", "جستجوی آنلاین", self.settings_online_check))
         box.addWidget(card2)
+        box.addSpacing(10)
+        box.addWidget(GradientRuleWidget(height=16))
         box.addStretch(1)
         return wrap
 
@@ -2792,7 +3110,7 @@ class MainWindow(QMainWindow):
     def _taste_page(self):
         wrap = QWidget()
         box = QVBoxLayout(wrap)
-        box.setContentsMargins(24, 18, 24, 18)
+        box.setContentsMargins(26, 20, 26, 20)
         box.setSpacing(12)
         head = QHBoxLayout()
         title = QLabel("سلیقه‌ی من")
@@ -2886,7 +3204,7 @@ class MainWindow(QMainWindow):
             card = QFrame()
             card.setObjectName("groupCard")
             inner = QVBoxLayout(card)
-            inner.setContentsMargins(18, 12, 18, 12)
+            inner.setContentsMargins(20, 14, 20, 14)
             inner.setSpacing(7)
             lab = QLabel(head)
             lab.setObjectName("tasteHead")
@@ -2896,13 +3214,17 @@ class MainWindow(QMainWindow):
                 row.setSpacing(10)
                 name_lab = QLabel(name)
                 name_lab.setObjectName("tasteRow")
+                name_lab.setAlignment(
+                    Qt.AlignRight | Qt.AlignAbsolute | Qt.AlignVCenter)
                 row.addWidget(name_lab, 1)
                 bar = QProgressBar()
                 bar.setRange(0, 100)
                 bar.setValue(round(count * 100 / total))
-                bar.setFixedWidth(180)
+                bar.setMinimumWidth(160)
+                bar.setSizePolicy(QSizePolicy.Expanding,
+                                  QSizePolicy.Fixed)
                 bar.setTextVisible(False)
-                row.addWidget(bar)
+                row.addWidget(bar, 2)
                 val = QLabel(f"{fa_num(round(count * 100 / total))}٪"
                              if percent else fa_num(count))
                 val.setObjectName("tastePct")
@@ -2930,7 +3252,7 @@ class MainWindow(QMainWindow):
     def _mood_page(self):
         wrap = QWidget()
         box = QVBoxLayout(wrap)
-        box.setContentsMargins(24, 18, 24, 18)
+        box.setContentsMargins(26, 20, 26, 20)
         box.setSpacing(12)
         head = QHBoxLayout()
         title = QLabel("حال‌وهوا")
@@ -3079,13 +3401,13 @@ class MainWindow(QMainWindow):
     def _mood_song_row(self, title, artist, cover_data, on_click):
         row = MoodRowFrame()
         lay = QHBoxLayout(row)
-        lay.setContentsMargins(12, 8, 12, 8)
-        lay.setSpacing(12)
+        lay.setContentsMargins(14, 10, 14, 10)
+        lay.setSpacing(14)
         tile = QLabel()
-        tile.setFixedSize(52, 52)
-        pix = rounded_cover(cover_data, 52) if cover_data else None
+        tile.setFixedSize(56, 56)
+        pix = rounded_cover(cover_data, 56) if cover_data else None
         tile.setPixmap(pix if pix is not None
-                       else cover_tile(title or artist or "♪", 52))
+                       else cover_tile(title or artist or "♪", 56))
         lay.addWidget(tile)
         texts = QVBoxLayout()
         texts.setSpacing(2)
@@ -3138,7 +3460,7 @@ class MainWindow(QMainWindow):
         card = QFrame()
         card.setObjectName("groupCard")
         inner = QVBoxLayout(card)
-        inner.setContentsMargins(18, 12, 18, 12)
+        inner.setContentsMargins(20, 14, 20, 14)
         inner.setSpacing(8)
         head_row = QHBoxLayout()
         lab = QLabel(head)
@@ -3472,7 +3794,7 @@ class MainWindow(QMainWindow):
         self.tile_labels = {}
         cover_tasks = []
         for i, r in enumerate(rows):
-            self.table.setRowHeight(i, 58)
+            self.table.setRowHeight(i, 66)
             if r.get("proposal") and r["status"] != "done" and not (r.get("duplicate") or {}).get(
                     "delete"):
                 chk = QCheckBox()
@@ -3535,7 +3857,7 @@ class MainWindow(QMainWindow):
         if generation != self.render_gen:
             return
         label = self.tile_labels.get(row)
-        pix = rounded_cover(data) if label else None
+        pix = rounded_cover(data, 46) if label else None
         if pix:
             label.setPixmap(pix)
             fade_in(label, duration=320)
@@ -3556,19 +3878,19 @@ class MainWindow(QMainWindow):
     def _file_cell(self, r, row=0):
         holder = QWidget()
         h = QHBoxLayout(holder)
-        h.setContentsMargins(8, 6, 8, 6)
-        h.setSpacing(12)
+        h.setContentsMargins(10, 8, 10, 8)
+        h.setSpacing(14)
         holder.setLayoutDirection(Qt.LeftToRight)
         tile = QLabel()
-        tile.setFixedSize(40, 40)
-        tile.setPixmap(cover_tile(r["file"]))
+        tile.setFixedSize(46, 46)
+        tile.setPixmap(cover_tile(r["file"], 46))
         self.tile_labels[row] = tile
         h.addWidget(tile)
         texts = QVBoxLayout()
         texts.setSpacing(1)
         texts.setAlignment(Qt.AlignVCenter)
         name = ElidedLabel(r["file"])
-        name.setStyleSheet("font-weight: 700; font-size: 13.5px;")
+        name.setStyleSheet("font-weight: 800; font-size: 14px;")
         texts.addWidget(name)
         dup = r.get("duplicate")
         if dup:
@@ -3709,25 +4031,25 @@ class MainWindow(QMainWindow):
             holder = QWidget()
             holder.setObjectName("queueRow")
             h = QHBoxLayout(holder)
-            h.setContentsMargins(12, 7, 12, 7)
-            h.setSpacing(12)
+            h.setContentsMargins(14, 8, 14, 8)
+            h.setSpacing(14)
             state = QLabel("○")
             state.setFixedWidth(26)
             state.setAlignment(Qt.AlignCenter)
             state.setStyleSheet(f"color: {muted_color()}; font-size: 16px;")
             h.addWidget(state)
             tile = QLabel()
-            tile.setFixedSize(38, 38)
+            tile.setFixedSize(44, 44)
             src = self.tile_labels.get(row.get("_idx"))
             pix = src.pixmap() if src else None
             tile.setPixmap(pix if pix and not pix.isNull()
-                           else cover_tile(row["file"], 38))
+                           else cover_tile(row["file"], 44))
             h.addWidget(tile)
             p = row.get("proposal") or {}
             label = f"{p.get('artist', '')} — {p.get('title', '')}" \
                 .strip(" —") or row["file"]
             name = QLabel("\u200e" + label)
-            name.setStyleSheet("font-weight: 700; font-size: 13.5px;")
+            name.setStyleSheet("font-weight: 800; font-size: 14px;")
             h.addWidget(name, 1)
             holder.setLayoutDirection(Qt.LeftToRight)
             # جهت کلی ردیف راست‌چین بماند؛ فقط اسم لاتین چپ‌چین است
@@ -3737,7 +4059,7 @@ class MainWindow(QMainWindow):
             h.addWidget(info)
             holder.setStyleSheet(
                 "QWidget#queueRow { background: %s;"
-                " border: 1px solid %s; border-radius: 12px; }"
+                " border: 1px solid %s; border-radius: 16px; }"
                 % (("rgba(122,31,43,0.04)", "rgba(122,31,43,0.12)")
                    if LIGHT else
                    ("rgba(255,255,255,0.03)", "rgba(255,255,255,0.06)")))
@@ -3774,9 +4096,9 @@ class MainWindow(QMainWindow):
             f"color: {color}; font-size: 12px; font-weight: 700;")
         w["holder"].setStyleSheet(
             f"QWidget#queueRow {{ background: {bg};"
-            f" border: 1px solid {border}; border-radius: 12px; }}")
+            f" border: 1px solid {border}; border-radius: 16px; }}")
         w["name"].setStyleSheet(
-            "font-weight: 700; font-size: 13.5px;"
+            "font-weight: 800; font-size: 14px;"
             + (f" color: {muted_color()};" if kind in ("pending", "skipped")
                else f" color: {text_color()};"))
 

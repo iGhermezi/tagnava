@@ -2,6 +2,7 @@
 // Licensed under the GNU General Public License v3.0; see LICENSE.
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
@@ -14,34 +15,85 @@ import 'tags.dart';
 class Pal {
   final Color bg, card, cream, muted, deep, gradientTop, border, borderStrong;
   final bool light;
-  const Pal({required this.bg, required this.card, required this.cream,
-      required this.muted, required this.deep, required this.gradientTop,
-      required this.border, required this.borderStrong, required this.light});
+  const Pal(
+      {required this.bg,
+      required this.card,
+      required this.cream,
+      required this.muted,
+      required this.deep,
+      required this.gradientTop,
+      required this.border,
+      required this.borderStrong,
+      required this.light});
+  // تیره: نزدیک‌مشکیِ شرابی (کارت‌های تیره‌ی اسپاتیفای) با هویت زرشکی/طلایی.
   static const dark = Pal(
-    bg: Color(0xFF1D1216), card: Color(0xFF2A1A20),
-    cream: Color(0xFFF5EFE9), muted: Color(0xFFE6CFC4),
-    deep: Color(0xFF5E1220), gradientTop: Color(0xFF4A1620),
-    border: Color(0x33E6CFC4), borderStrong: Color(0x55E6CFC4),
-    light: false);
+      bg: Color(0xFF140B0F),
+      card: Color(0xFF24141B),
+      cream: Color(0xFFF7F0E8),
+      muted: Color(0xFFD9BBAE),
+      deep: Color(0xFF5E1220),
+      gradientTop: Color(0xFF6B1626),
+      border: Color(0x2EE6CFC4),
+      borderStrong: Color(0x4DE6CFC4),
+      light: false);
   static const lightPal = Pal(
-    bg: Color(0xFFF7EFE6), card: Color(0xFFFFFFFF),
-    cream: Color(0xFF2B1A1E), muted: Color(0xFF7A5C58),
-    deep: Color(0xFFF3D9DC), gradientTop: Color(0xFFF0DCC8),
-    border: Color(0x337A1F2B), borderStrong: Color(0x557A1F2B),
-    light: true);
+      bg: Color(0xFFFAF3EA),
+      card: Color(0xFFFFFFFF),
+      cream: Color(0xFF2B1A1E),
+      muted: Color(0xFF7A5C58),
+      deep: Color(0xFFF6E3D8),
+      gradientTop: Color(0xFFF3D9BE),
+      border: Color(0x2E7A1F2B),
+      borderStrong: Color(0x4D7A1F2B),
+      light: true);
+
+  /// کارت برجسته‌تر از کارت پایه (لایه‌ی دوم اسپاتیفای).
+  Color get elevated =>
+      light ? const Color(0xFFFFFBF5) : const Color(0xFF2E1A22);
+
+  /// سطح نرم برای چیپ/ردیف انتخاب‌نشده.
+  Color get soft => light ? const Color(0xFFF3E7D9) : const Color(0xFF33202A);
+
+  /// طلایی خوانا روی پس‌زمینه‌ی هر تم (طلایی روشن روی کرم خوانا نیست).
+  Color get accentText => light ? const Color(0xFF96560A) : kGold;
+
+  /// گرادیان نارنجی→طلایی (امضای ساوندکلاد، با طلایی تگ‌نوا).
+  LinearGradient get accentGradient => const LinearGradient(
+        begin: AlignmentDirectional.centerStart,
+        end: AlignmentDirectional.centerEnd,
+        colors: [kOrange, kGold],
+      );
+
+  /// گرادیان قهرمان: زرشکی عمیق تا نارنجی گرم.
+  LinearGradient get heroGradient => LinearGradient(
+        begin: AlignmentDirectional.topStart,
+        end: AlignmentDirectional.bottomEnd,
+        colors: light
+            ? const [Color(0xFFF0C9A8), Color(0xFFF7E3D8)]
+            : const [Color(0xFF7A1F2B), Color(0xFF3A1019)],
+      );
+  List<BoxShadow> get cardShadow => [
+        BoxShadow(
+          color: Colors.black.withValues(alpha: light ? 0.08 : 0.38),
+          blurRadius: 18,
+          offset: const Offset(0, 8),
+        ),
+      ];
 }
 
 Pal pal = Pal.dark;
 
 // ایمیل پشتیبانی؛ برای عوض‌کردنش فقط همین خط را تغییر بده.
-const SUPPORT_EMAIL = 'tagnava@muse.ai'; // ایمیل میوس پشتیبانی؛ وقتی آماده شد اینجا بگذار
+const SUPPORT_EMAIL =
+    'tagnava@muse.ai'; // ایمیل میوس پشتیبانی؛ وقتی آماده شد اینجا بگذار
 const CARD_NUMBER = '6219861992194471';
 const CARD_DISPLAY = '6219 8619 9219 4471';
 const CARD_NAME = 'متین زاهدی';
 const kRepoUrl = 'https://github.com/iGhermezi/tagnava';
-const kBg = Color(0xFF1D1216);
+const kBg = Color(0xFF140B0F);
 const kBurgundy = Color(0xFF7A1F2B);
 const kGold = Color(0xFFE8B34B);
+const kOrange = Color(0xFFFF7A1A); // نارنجی ساوندکلاد
 const kCertain = Color(0xFF3ECF8E);
 const kUncertain = Color(0xFFF0B35E);
 const kCleaned = Color(0xFF6CB2F5);
@@ -66,38 +118,395 @@ const statusColor = {
   'done': kDone,
 };
 
-String faNum(Object n) =>
-    n.toString().replaceAllMapped(RegExp(r'\d'), (m) => '۰۱۲۳۴۵۶۷۸۹'[int.parse(m[0]!)]);
+/// شعاع‌های یکدست: کارت بزرگ، ردیف، چیپ قرصی.
+const double kRadiusCard = 24;
+const double kRadiusRow = 20;
+const double kRadiusPill = 999;
 
+/// تزئین کارت موسیقی: سطح تیره/روشن، گوشه‌ی گرد بزرگ، سایه‌ی نرم.
+BoxDecoration musicCard(
+    {Color? color,
+    double radius = kRadiusCard,
+    bool shadow = true,
+    Color? borderColor}) {
+  return BoxDecoration(
+    color: color ?? pal.card,
+    borderRadius: BorderRadius.circular(radius),
+    border: Border.all(color: borderColor ?? pal.border),
+    boxShadow: shadow ? pal.cardShadow : null,
+  );
+}
+
+/// نوارهای اکولایزر با گرادیان نارنجی→طلایی؛ امضای موج ساوندکلاد.
+/// فقط تزئینی است و برای صفحه‌خوان پنهان می‌شود.
+class EqualizerBars extends StatelessWidget {
+  final double height;
+  final int bars;
+  const EqualizerBars({super.key, this.height = 18, this.bars = 7});
+  static const _levels = [0.45, 0.8, 0.55, 1.0, 0.65, 0.9, 0.5, 0.75, 0.4];
+  @override
+  Widget build(BuildContext context) {
+    return ExcludeSemantics(
+      child: SizedBox(
+        height: height,
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.end,
+          children: [
+            for (var i = 0; i < bars; i++) ...[
+              if (i > 0) const SizedBox(width: 3),
+              Container(
+                width: 4,
+                height: height * _levels[i % _levels.length],
+                decoration: BoxDecoration(
+                  gradient: pal.accentGradient,
+                  borderRadius: BorderRadius.circular(kRadiusPill),
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// خط باریک گرادیانی شرابی→نارنجی→طلایی با لوزی طلایی وسط؛
+/// جداکننده‌ی تزئینی کشو، جای اکولایزر تکراری. فقط تزئینی است.
+class GradientRule extends StatelessWidget {
+  final double width;
+  const GradientRule({super.key, this.width = 120});
+  @override
+  Widget build(BuildContext context) {
+    return ExcludeSemantics(
+      child: SizedBox(
+        width: width,
+        height: 12,
+        child: Stack(alignment: Alignment.center, children: [
+          Container(
+            height: 2.8,
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(kRadiusPill),
+              gradient: LinearGradient(colors: [
+                const Color(0xFF9C2438).withValues(alpha: 0),
+                const Color(0xFF9C2438).withValues(alpha: 0.75),
+                kOrange.withValues(alpha: 0.9),
+                kGold.withValues(alpha: 0.75),
+                kGold.withValues(alpha: 0),
+              ], stops: const [
+                0,
+                0.18,
+                0.5,
+                0.82,
+                1
+              ]),
+            ),
+          ),
+          Transform.rotate(
+            angle: 0.7853981633974483, // ۴۵ درجه: مربع می‌شود لوزی
+            child: Container(
+              width: 5,
+              height: 5,
+              decoration: BoxDecoration(
+                color: kGold,
+                borderRadius: BorderRadius.circular(1.2),
+                boxShadow: [
+                  BoxShadow(
+                      color: kGold.withValues(alpha: 0.45), blurRadius: 7),
+                ],
+              ),
+            ),
+          ),
+        ]),
+      ),
+    );
+  }
+}
+
+/// نشان امضای TagNava: تگ زرشکی با بند و موج صدای طلایی، دوبعدی و
+/// متحرک؛ قهرمان حالت خالی. تاب و شناور آرام، رقص میله‌های موج،
+/// برق طلایی عبوری و هاله‌ی تپنده — هم‌حرکت با نسخه‌ی ویندوز.
+/// با خاموش بودن انیمیشن سیستم ثابت می‌ماند؛ فقط تزئینی است.
+class TagEmblem extends StatefulWidget {
+  final double size;
+  const TagEmblem({super.key, this.size = 210});
+  @override
+  State<TagEmblem> createState() => _TagEmblemState();
+}
+
+class _TagEmblemState extends State<TagEmblem>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _c = AnimationController(
+      vsync: this, duration: const Duration(milliseconds: 8400));
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (MediaQuery.of(context).disableAnimations) {
+      _c.stop();
+    } else if (!_c.isAnimating) {
+      _c.repeat();
+    }
+  }
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final reduced = MediaQuery.of(context).disableAnimations;
+    return ExcludeSemantics(
+      child: SizedBox(
+        width: widget.size,
+        height: widget.size,
+        child: reduced
+            ? CustomPaint(painter: _TagEmblemPainter(1.05))
+            : AnimatedBuilder(
+                animation: _c,
+                builder: (_, __) =>
+                    CustomPaint(painter: _TagEmblemPainter(_c.value * 8.4)),
+              ),
+      ),
+    );
+  }
+}
+
+class _TagEmblemPainter extends CustomPainter {
+  final double phase; // ثانیه‌ی انیمیشن، هم‌فرمول با ویندوز
+  const _TagEmblemPainter(this.phase);
+
+  Path _tagPath(double s) => Path()
+    ..moveTo(-0.34 * s, 0)
+    ..lineTo(-0.16 * s, -0.20 * s)
+    ..lineTo(0.28 * s, -0.20 * s)
+    ..quadraticBezierTo(0.34 * s, -0.20 * s, 0.34 * s, -0.14 * s)
+    ..lineTo(0.34 * s, 0.14 * s)
+    ..quadraticBezierTo(0.34 * s, 0.20 * s, 0.28 * s, 0.20 * s)
+    ..lineTo(-0.16 * s, 0.20 * s)
+    ..close();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final s = size.width;
+    final paint = Paint()..isAntiAlias = true;
+    final sway =
+        (13.0 + 3.0 * math.sin(2 * math.pi * phase / 4.2)) * math.pi / 180;
+    final floatY = 0.012 * s * math.sin(2 * math.pi * phase / 2.8 + 1.0);
+    // هاله‌ی طلایی تپنده پشت تگ
+    final pulse = 0.5 + 0.5 * math.sin(2 * math.pi * phase / 2.1);
+    paint.shader = RadialGradient(colors: [
+      kGold.withValues(alpha: (26 + 22 * pulse) / 255),
+      const Color(0xFF9C2438).withValues(alpha: (18 + 12 * pulse) / 255),
+      const Color(0xFF9C2438).withValues(alpha: 0),
+    ], stops: const [
+      0,
+      0.65,
+      1
+    ]).createShader(Rect.fromCircle(
+        center: Offset(s / 2, s / 2 + floatY), radius: s * 0.48));
+    canvas.drawCircle(Offset(s / 2, s / 2 + floatY), s * 0.48, paint);
+    paint.shader = null;
+    canvas.save();
+    canvas.translate(s / 2, s / 2 + floatY);
+    canvas.rotate(sway);
+    final tag = _tagPath(s);
+    // بند طلایی: حلقه‌ای از سوراخ تگ به بالا (پشت بدنه)
+    final hole = Offset(-0.235 * s, 0);
+    paint
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = math.max(2.2, s * 0.013)
+      ..strokeCap = StrokeCap.round
+      ..color = kGold;
+    final string = Path()
+      ..moveTo(hole.dx - 0.01 * s, hole.dy - 0.03 * s)
+      ..cubicTo(
+          -0.38 * s, -0.16 * s, -0.34 * s, -0.40 * s, -0.20 * s, -0.40 * s)
+      ..cubicTo(-0.07 * s, -0.40 * s, -0.10 * s, -0.16 * s, hole.dx + 0.025 * s,
+          hole.dy - 0.025 * s);
+    canvas.drawPath(string, paint);
+    // سایه‌ی نرم زیر تگ
+    paint
+      ..style = PaintingStyle.fill
+      ..color = Colors.black.withValues(alpha: 0.37)
+      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 6);
+    canvas.save();
+    canvas.translate(0, 0.028 * s);
+    canvas.drawPath(tag, paint);
+    canvas.restore();
+    paint.maskFilter = null;
+    // بدنه‌ی زرشکی با لبه‌ی طلایی
+    paint.shader = const LinearGradient(
+      begin: Alignment.topLeft,
+      end: Alignment.bottomRight,
+      colors: [Color(0xFFA52A3A), Color(0xFF7A1226), Color(0xFF4D0A18)],
+      stops: [0, 0.55, 1],
+    ).createShader(Rect.fromLTRB(-0.34 * s, -0.20 * s, 0.34 * s, 0.20 * s));
+    canvas.drawPath(tag, paint);
+    paint
+      ..shader = null
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = math.max(2.0, s * 0.012)
+      ..color = kGold;
+    canvas.drawPath(tag, paint);
+    // برق طلایی عبوری، بریده‌شده داخل تگ
+    canvas.save();
+    canvas.clipPath(tag);
+    final frac = ((phase + 0.6) / 4.2) % 1.0;
+    final bandX = (-0.52 + 1.15 * frac) * s;
+    paint
+      ..style = PaintingStyle.fill
+      ..shader = LinearGradient(colors: [
+        const Color(0xFFF7EAD2).withValues(alpha: 0),
+        const Color(0xFFF7EAD2).withValues(alpha: 0.25),
+        const Color(0xFFF7EAD2).withValues(alpha: 0),
+      ]).createShader(Rect.fromLTRB(bandX - 0.09 * s, 0, bandX + 0.09 * s, 1));
+    final band = Path()
+      ..moveTo(bandX - 0.02 * s, -0.24 * s)
+      ..lineTo(bandX + 0.16 * s, -0.24 * s)
+      ..lineTo(bandX + 0.02 * s, 0.24 * s)
+      ..lineTo(bandX - 0.16 * s, 0.24 * s)
+      ..close();
+    canvas.drawPath(band, paint);
+    canvas.restore();
+    paint.shader = null;
+    // سوراخ تگ با حلقه‌ی طلایی
+    paint
+      ..style = PaintingStyle.fill
+      ..color = const Color(0xFF2A060D);
+    canvas.drawCircle(hole, 0.034 * s, paint);
+    paint
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = math.max(2.0, s * 0.012)
+      ..color = kGold;
+    canvas.drawCircle(hole, 0.034 * s, paint);
+    // موج صدای کرم/طلایی؛ میله‌ها با فاز خودشان می‌رقصند
+    const baseH = [0.10, 0.17, 0.24, 0.15, 0.27, 0.19, 0.11];
+    paint.style = PaintingStyle.fill;
+    for (var i = 0; i < baseH.length; i++) {
+      final level = 0.85 + 0.30 * (0.5 + 0.5 * math.sin(phase * 2.4 + i * 0.9));
+      final barH = math.min(0.30, baseH[i] * level) * s;
+      final barW = 0.026 * s;
+      final x = (-0.075 + i * 0.055) * s;
+      paint.shader = const LinearGradient(
+        begin: Alignment.topCenter,
+        end: Alignment.bottomCenter,
+        colors: [kOrange, kGold, Color(0xFFF7EAD2)],
+        stops: [0, 0.5, 1],
+      ).createShader(Rect.fromLTRB(x, -barH / 2, x + 1, barH / 2));
+      canvas.drawRRect(
+          RRect.fromRectAndRadius(
+              Rect.fromCenter(center: Offset(x, 0), width: barW, height: barH),
+              Radius.circular(barW / 2)),
+          paint);
+    }
+    paint.shader = null;
+    // نت کوچک گوشه‌ی بالا-راست تگ (کشیده‌شده، نه فونت)
+    paint.color = const Color(0xFFF7EAD2);
+    final head = Offset(0.245 * s, -0.105 * s);
+    canvas.save();
+    canvas.translate(head.dx, head.dy);
+    canvas.rotate(-0.35);
+    canvas.drawOval(
+        Rect.fromCenter(
+            center: Offset.zero, width: 0.042 * s, height: 0.028 * s),
+        paint);
+    canvas.restore();
+    final stemX = head.dx + 0.018 * s;
+    paint
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = math.max(1.8, s * 0.009)
+      ..strokeCap = StrokeCap.round;
+    canvas.drawLine(
+        Offset(stemX, head.dy), Offset(stemX, head.dy - 0.075 * s), paint);
+    final flag = Path()
+      ..moveTo(stemX, head.dy - 0.075 * s)
+      ..quadraticBezierTo(stemX + 0.045 * s, head.dy - 0.062 * s,
+          stemX + 0.038 * s, head.dy - 0.018 * s)
+      ..quadraticBezierTo(
+          stemX + 0.024 * s, head.dy - 0.042 * s, stemX, head.dy - 0.038 * s)
+      ..close();
+    paint.style = PaintingStyle.fill;
+    canvas.drawPath(flag, paint);
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(_TagEmblemPainter oldDelegate) =>
+      oldDelegate.phase != phase;
+}
+
+/// آیکن داخل دایره‌ی نرم طلایی؛ برای ردیف‌های کشو/تنظیمات/حال‌وهوا.
+Widget iconBadge(IconData icon, {double size = 40, Color? color}) {
+  return Container(
+    width: size,
+    height: size,
+    decoration: BoxDecoration(
+      color: kGold.withValues(alpha: pal.light ? 0.22 : 0.16),
+      shape: BoxShape.circle,
+    ),
+    child: Icon(icon, color: color ?? pal.accentText, size: size * 0.55),
+  );
+}
+
+String faNum(Object n) => n
+    .toString()
+    .replaceAllMapped(RegExp(r'\d'), (m) => '۰۱۲۳۴۵۶۷۸۹'[int.parse(m[0]!)]);
 
 Map<String, dynamic> candidateToJson(Candidate c) => {
-      'artist': c.artist, 'title': c.title, 'album': c.album,
-      'year': c.year, 'genre': c.genre, 'track': c.track,
-      'artworkUrl': c.artworkUrl, 'sourceUrl': c.sourceUrl, 'via': c.via,
-      'duration': c.duration, 'tier': c.tier,
+      'artist': c.artist,
+      'title': c.title,
+      'album': c.album,
+      'year': c.year,
+      'genre': c.genre,
+      'track': c.track,
+      'artworkUrl': c.artworkUrl,
+      'sourceUrl': c.sourceUrl,
+      'via': c.via,
+      'duration': c.duration,
+      'tier': c.tier,
     };
 Candidate candidateFromJson(Map<String, dynamic> j) => Candidate(
-      artist: j['artist'] ?? '', title: j['title'] ?? '',
-      album: j['album'] ?? '', year: j['year'] ?? '',
-      genre: j['genre'] ?? '', track: j['track'] ?? '',
-      artworkUrl: j['artworkUrl'] ?? '', sourceUrl: j['sourceUrl'] ?? '',
-      via: j['via'] ?? '', duration: (j['duration'] ?? 0).toDouble(),
+      artist: j['artist'] ?? '',
+      title: j['title'] ?? '',
+      album: j['album'] ?? '',
+      year: j['year'] ?? '',
+      genre: j['genre'] ?? '',
+      track: j['track'] ?? '',
+      artworkUrl: j['artworkUrl'] ?? '',
+      sourceUrl: j['sourceUrl'] ?? '',
+      via: j['via'] ?? '',
+      duration: (j['duration'] ?? 0).toDouble(),
       tier: j['tier'] ?? '',
     );
 Map<String, dynamic> rowToJson(SongRow r) => {
-      'file': r.file, 'path': r.path, 'format': r.format,
-      'duration': r.duration, 'misnamed': r.misnamed, 'selected': r.selected,
-      'oldArtist': r.oldArtist, 'oldTitle': r.oldTitle,
-      'oldAlbum': r.oldAlbum, 'status': r.status, 'note': r.note,
+      'file': r.file,
+      'path': r.path,
+      'format': r.format,
+      'duration': r.duration,
+      'misnamed': r.misnamed,
+      'selected': r.selected,
+      'oldArtist': r.oldArtist,
+      'oldTitle': r.oldTitle,
+      'oldAlbum': r.oldAlbum,
+      'status': r.status,
+      'note': r.note,
       'proposal': r.proposal == null ? null : candidateToJson(r.proposal!),
       'candidates': r.candidates.map(candidateToJson).toList(),
     };
 SongRow rowFromJson(Map<String, dynamic> j) => SongRow(
-      file: j['file'] ?? '', path: j['path'] ?? '', format: j['format'] ?? '',
+      file: j['file'] ?? '',
+      path: j['path'] ?? '',
+      format: j['format'] ?? '',
       duration: (j['duration'] ?? 0).toDouble(),
-      misnamed: j['misnamed'] ?? false, selected: j['selected'] ?? false,
-      oldArtist: j['oldArtist'] ?? '', oldTitle: j['oldTitle'] ?? '',
-      oldAlbum: j['oldAlbum'] ?? '', status: j['status'] ?? 'unknown',
+      misnamed: j['misnamed'] ?? false,
+      selected: j['selected'] ?? false,
+      oldArtist: j['oldArtist'] ?? '',
+      oldTitle: j['oldTitle'] ?? '',
+      oldAlbum: j['oldAlbum'] ?? '',
+      status: j['status'] ?? 'unknown',
       note: j['note'] ?? '',
       proposal: j['proposal'] == null
           ? null
@@ -109,7 +518,161 @@ SongRow rowFromJson(Map<String, dynamic> j) => SongRow(
 
 void main() => runApp(const TagNavaApp());
 
-String _faDigits(String s) => s.replaceAllMapped(RegExp(r'[0-9]'), (m) => '۰۱۲۳۴۵۶۷۸۹'[int.parse(m[0]!)]).replaceAll('.', '٫');
+String _faDigits(String s) => s
+    .replaceAllMapped(RegExp(r'[0-9]'), (m) => '۰۱۲۳۴۵۶۷۸۹'[int.parse(m[0]!)])
+    .replaceAll('.', '٫');
+
+/// تم کامل برنامه (هر دو حالت تیره/روشن)؛ جدا شده تا پیش‌نمایش‌ها
+/// دقیقاً با همان تم واقعی رندر شوند. `pal` باید قبلش ست شده باشد.
+ThemeData tagNavaTheme(bool light) {
+  return ThemeData(
+    useMaterial3: true,
+    brightness: light ? Brightness.light : Brightness.dark,
+    scaffoldBackgroundColor: pal.bg,
+    fontFamily: 'Vazirmatn',
+    // تایپوگرافی مرتب (آیتونز) با تیترهای درشت (اسپاتیفای).
+    textTheme: TextTheme(
+      headlineMedium: TextStyle(
+          color: pal.cream,
+          fontWeight: FontWeight.w800,
+          fontSize: 28,
+          height: 1.3),
+      titleLarge: TextStyle(
+          color: pal.cream, fontWeight: FontWeight.w800, fontSize: 22),
+      titleMedium: TextStyle(
+          color: pal.cream, fontWeight: FontWeight.w700, fontSize: 16),
+      bodyMedium: TextStyle(color: pal.cream, fontSize: 14, height: 1.6),
+      bodySmall: TextStyle(color: pal.muted, fontSize: 12, height: 1.5),
+    ),
+    appBarTheme: AppBarTheme(
+      backgroundColor: pal.bg,
+      foregroundColor: pal.cream,
+      elevation: 0,
+      scrolledUnderElevation: 0,
+      centerTitle: false,
+      titleTextStyle: TextStyle(
+          fontFamily: 'Vazirmatn',
+          color: pal.cream,
+          fontWeight: FontWeight.w800,
+          fontSize: 22),
+    ),
+    cardTheme: CardThemeData(
+      color: pal.card,
+      elevation: 0,
+      shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(kRadiusCard),
+          side: BorderSide(color: pal.border)),
+    ),
+    // ردیف‌های تمیز آیتونز: گوشه‌ی گرد، عنوان نیمه‌درشت.
+    listTileTheme: ListTileThemeData(
+      shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(kRadiusRow)),
+      titleTextStyle: TextStyle(
+          fontFamily: 'Vazirmatn',
+          color: pal.cream,
+          fontWeight: FontWeight.w600,
+          fontSize: 15),
+      subtitleTextStyle: TextStyle(
+          fontFamily: 'Vazirmatn', color: pal.muted, fontSize: 12, height: 1.5),
+    ),
+    // چیپ‌های قرصی اسپاتیفای.
+    chipTheme: ChipThemeData(
+      backgroundColor: pal.soft,
+      selectedColor: kGold,
+      side: BorderSide(color: pal.border),
+      shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(kRadiusPill)),
+      labelStyle: TextStyle(
+          fontFamily: 'Vazirmatn',
+          color: pal.cream,
+          fontWeight: FontWeight.w700),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+    ),
+    dialogTheme: DialogThemeData(
+      backgroundColor: pal.card,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(28)),
+      titleTextStyle: TextStyle(
+          fontFamily: 'Vazirmatn',
+          color: pal.cream,
+          fontWeight: FontWeight.w800,
+          fontSize: 20),
+    ),
+    snackBarTheme: SnackBarThemeData(
+      backgroundColor: pal.elevated,
+      contentTextStyle: TextStyle(
+          fontFamily: 'Vazirmatn',
+          color: pal.cream,
+          fontWeight: FontWeight.w600),
+      behavior: SnackBarBehavior.floating,
+      shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(kRadiusPill)),
+    ),
+    switchTheme: SwitchThemeData(
+      thumbColor: WidgetStateProperty.resolveWith((st) =>
+          st.contains(WidgetState.selected)
+              ? const Color(0xFF2A1A05)
+              : pal.muted),
+      trackColor: WidgetStateProperty.resolveWith(
+          (st) => st.contains(WidgetState.selected) ? kGold : pal.soft),
+      trackOutlineColor: WidgetStatePropertyAll(pal.borderStrong),
+    ),
+    progressIndicatorTheme: ProgressIndicatorThemeData(
+      color: kOrange,
+      linearTrackColor: pal.soft,
+      circularTrackColor: pal.soft,
+    ),
+    dividerTheme: DividerThemeData(color: pal.border, thickness: 1),
+    filledButtonTheme: FilledButtonThemeData(
+      style: FilledButton.styleFrom(
+        backgroundColor: kGold,
+        foregroundColor: const Color(0xFF2A1A05),
+        padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 14),
+        shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(kRadiusPill)),
+        textStyle: const TextStyle(
+            fontFamily: 'Vazirmatn', fontSize: 16, fontWeight: FontWeight.w800),
+      ),
+    ),
+    outlinedButtonTheme: OutlinedButtonThemeData(
+      style: OutlinedButton.styleFrom(
+        foregroundColor: pal.cream,
+        side: BorderSide(color: pal.borderStrong),
+        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
+        shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(kRadiusPill)),
+        textStyle: const TextStyle(
+            fontFamily: 'Vazirmatn', fontSize: 15, fontWeight: FontWeight.w700),
+      ),
+    ),
+    textButtonTheme: TextButtonThemeData(
+      style: TextButton.styleFrom(
+        foregroundColor: pal.accentText,
+        shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(kRadiusPill)),
+        textStyle: const TextStyle(
+            fontFamily: 'Vazirmatn', fontWeight: FontWeight.w700),
+      ),
+    ),
+    colorScheme: ColorScheme(
+      brightness: light ? Brightness.light : Brightness.dark,
+      primary: kGold,
+      onPrimary: const Color(0xFF2A1A05),
+      secondary: kGold,
+      onSecondary: const Color(0xFF2A1A05),
+      error: kUnknown,
+      onError: pal.cream,
+      surface: pal.card,
+      onSurface: pal.cream,
+    ),
+    checkboxTheme: CheckboxThemeData(
+      fillColor: WidgetStateProperty.resolveWith(
+          (s) => s.contains(WidgetState.selected) ? kGold : Colors.transparent),
+      checkColor: const WidgetStatePropertyAll(Color(0xFF2A1A05)),
+      side: BorderSide(color: pal.muted, width: 1.4),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
+    ),
+  );
+}
 
 class TagNavaApp extends StatefulWidget {
   const TagNavaApp({super.key});
@@ -120,8 +683,7 @@ class TagNavaApp extends StatefulWidget {
 class _TagNavaAppState extends State<TagNavaApp> {
   bool light = false;
 
-  File get _themeFile =>
-      File('${Directory.systemTemp.path}/tagnava_theme.txt');
+  File get _themeFile => File('${Directory.systemTemp.path}/tagnava_theme.txt');
 
   @override
   void initState() {
@@ -133,7 +695,9 @@ class _TagNavaAppState extends State<TagNavaApp> {
 
   void _setLight(bool v) {
     setState(() => light = v);
-    _themeFile.writeAsString(v ? 'light' : 'dark').catchError((_) => _themeFile);
+    _themeFile
+        .writeAsString(v ? 'light' : 'dark')
+        .catchError((_) => _themeFile);
   }
 
   @override
@@ -142,29 +706,7 @@ class _TagNavaAppState extends State<TagNavaApp> {
     return MaterialApp(
       title: 'TagNava',
       debugShowCheckedModeBanner: false,
-      theme: ThemeData(
-        brightness: light ? Brightness.light : Brightness.dark,
-        scaffoldBackgroundColor: pal.bg,
-        fontFamily: 'Vazirmatn',
-        colorScheme: ColorScheme(
-          brightness: light ? Brightness.light : Brightness.dark,
-          primary: kGold,
-          onPrimary: const Color(0xFF2A1A05),
-          secondary: kGold,
-          onSecondary: const Color(0xFF2A1A05),
-          error: kUnknown,
-          onError: pal.cream,
-          surface: pal.card,
-          onSurface: pal.cream,
-        ),
-        checkboxTheme: CheckboxThemeData(
-          fillColor: WidgetStateProperty.resolveWith(
-              (s) => s.contains(WidgetState.selected) ? kGold : Colors.transparent),
-          checkColor: const WidgetStatePropertyAll(Color(0xFF2A1A05)),
-          side: BorderSide(color: pal.muted, width: 1.4),
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
-        ),
-      ),
+      theme: tagNavaTheme(light),
       home: Directionality(
         textDirection: TextDirection.rtl,
         child: HomePage(light: light, onLightChanged: _setLight),
@@ -217,7 +759,6 @@ class AnimatedCount extends StatelessWidget {
   }
 }
 
-
 bool isRootFolder(String path) =>
     path == '/storage/emulated/0' || path == '/storage/emulated/0/';
 
@@ -234,16 +775,22 @@ class TasteSong {
   // وضعیت شناسایی (certain/cleaned/done/uncertain/unknown/mix-skip)؛
   // تحلیل حال‌وهوا فقط سه‌تای اول را می‌گیرد.
   final String status;
-  const TasteSong({this.artist = '', this.title = '', this.genre = '',
-      this.year = '', this.path = '', this.lyrics = '', this.coverBytes,
+  const TasteSong(
+      {this.artist = '',
+      this.title = '',
+      this.genre = '',
+      this.year = '',
+      this.path = '',
+      this.lyrics = '',
+      this.coverBytes,
       this.status = ''});
 }
 
 class TasteStats {
   final int total;
   final List<MapEntry<String, int>> artists, genres, decades, languages;
-  const TasteStats(this.total, this.artists, this.genres, this.decades,
-      this.languages);
+  const TasteStats(
+      this.total, this.artists, this.genres, this.decades, this.languages);
   String get summary {
     if (total == 0) return '';
     final a = artists.isEmpty ? '' : artists.first.key;
@@ -281,13 +828,17 @@ TasteStats computeTaste(List<TasteSong> songs) {
     }
     return m;
   }
+
   List<MapEntry<String, int>> top(Map<String, int> m, [int n = 8]) =>
       (m.entries.toList()..sort((a, b) => b.value.compareTo(a.value)))
-          .take(n).toList();
+          .take(n)
+          .toList();
   String decade(String year) {
-    final y = int.tryParse(RegExp(r'(19|20)\d\d').firstMatch(year)?.group(0) ?? '');
+    final y =
+        int.tryParse(RegExp(r'(19|20)\d\d').firstMatch(year)?.group(0) ?? '');
     return y == null ? '' : '${(y ~/ 10) * 10}';
   }
+
   return TasteStats(
     songs.length,
     top(count(songs.map((e) => e.artist))),
@@ -296,7 +847,6 @@ TasteStats computeTaste(List<TasteSong> songs) {
     top(count(songs.map((e) => _scriptOf('${e.artist} ${e.title}')))),
   );
 }
-
 
 /// توضیح دسترسی قبل از رفتن به صفحه‌ی سیستم.
 class PermissionIntroDialog extends StatelessWidget {
@@ -307,12 +857,14 @@ class PermissionIntroDialog extends StatelessWidget {
       backgroundColor: pal.card,
       icon: Icon(Icons.folder_open, color: kGold, size: 40),
       title: Text('دسترسی به فایل‌ها',
-          style: TextStyle(fontFamily: 'Vazirmatn', color: pal.cream,
+          style: TextStyle(
+              fontFamily: 'Vazirmatn',
+              color: pal.cream,
               fontWeight: FontWeight.w800)),
       content: Text(
           'برای خواندن و درست‌کردن تگ آهنگ‌ها به دسترسی فایل‌ها نیاز داریم. فقط پوشه‌هایی که خودت انتخاب می‌کنی دست می‌خورند.\n\nبرای اسکن دقیق، همه‌ی پوشه‌های آهنگت را انتخاب کن تا تکراری‌ها و ناقص‌ها درست پیدا شوند.',
-          style: TextStyle(fontFamily: 'Vazirmatn', color: pal.muted,
-              height: 1.7)),
+          style: TextStyle(
+              fontFamily: 'Vazirmatn', color: pal.muted, height: 1.7)),
       actions: [
         TextButton(
             onPressed: () => Navigator.pop(context, false),
@@ -321,8 +873,8 @@ class PermissionIntroDialog extends StatelessWidget {
             style: FilledButton.styleFrom(backgroundColor: kGold),
             onPressed: () => Navigator.pop(context, true),
             child: Text('ادامه',
-                style: TextStyle(color: Color(0xFF2A1A05),
-                    fontWeight: FontWeight.w700))),
+                style: TextStyle(
+                    color: Color(0xFF2A1A05), fontWeight: FontWeight.w700))),
       ],
     );
   }
@@ -342,12 +894,14 @@ class RulesTextDialog extends StatelessWidget {
     return AlertDialog(
       backgroundColor: pal.card,
       title: Text('قوانین',
-          style: TextStyle(fontFamily: 'Vazirmatn', color: pal.cream,
+          style: TextStyle(
+              fontFamily: 'Vazirmatn',
+              color: pal.cream,
               fontWeight: FontWeight.w800)),
       content: SingleChildScrollView(
         child: Text(kRulesText,
-            style: TextStyle(fontFamily: 'Vazirmatn', color: pal.muted,
-                height: 1.7)),
+            style: TextStyle(
+                fontFamily: 'Vazirmatn', color: pal.muted, height: 1.7)),
       ),
       actions: [
         TextButton(
@@ -367,11 +921,13 @@ class RulesAcceptDialog extends StatelessWidget {
       backgroundColor: pal.card,
       icon: Icon(Icons.description_outlined, color: kGold, size: 40),
       title: Text('قوانین',
-          style: TextStyle(fontFamily: 'Vazirmatn', color: pal.cream,
+          style: TextStyle(
+              fontFamily: 'Vazirmatn',
+              color: pal.cream,
               fontWeight: FontWeight.w800)),
       content: Text('برای ادامه، قوانین را بپذیر.',
-          style: TextStyle(fontFamily: 'Vazirmatn', color: pal.muted,
-              height: 1.7)),
+          style: TextStyle(
+              fontFamily: 'Vazirmatn', color: pal.muted, height: 1.7)),
       actions: [
         TextButton(
             onPressed: () => showDialog<void>(
@@ -385,13 +941,14 @@ class RulesAcceptDialog extends StatelessWidget {
                 style: TextStyle(fontFamily: 'Vazirmatn'))),
         TextButton(
             onPressed: () => Navigator.pop(context, false),
-            child: Text('انصراف',
-                style: TextStyle(fontFamily: 'Vazirmatn'))),
+            child: Text('انصراف', style: TextStyle(fontFamily: 'Vazirmatn'))),
         FilledButton(
             style: FilledButton.styleFrom(backgroundColor: kGold),
             onPressed: () => Navigator.pop(context, true),
             child: Text('قوانین را می‌پذیرم',
-                style: TextStyle(fontFamily: 'Vazirmatn', color: Color(0xFF2A1A05),
+                style: TextStyle(
+                    fontFamily: 'Vazirmatn',
+                    color: Color(0xFF2A1A05),
                     fontWeight: FontWeight.w700))),
       ],
     );
@@ -404,8 +961,11 @@ class HomePage extends StatefulWidget {
   final bool light;
   final ValueChanged<bool> onLightChanged;
   final List<String> initialFolders;
-  const HomePage({super.key, this.light = false,
-      this.onLightChanged = _noop, this.initialFolders = const []});
+  const HomePage(
+      {super.key,
+      this.light = false,
+      this.onLightChanged = _noop,
+      this.initialFolders = const []});
   static void _noop(bool _) {}
   @override
   State<HomePage> createState() => _HomePageState();
@@ -436,8 +996,8 @@ class _HomePageState extends State<HomePage> {
       File('${Directory.systemTemp.path}/tagnava_prefs.json');
   Future<void> _loadPrefs() async {
     try {
-      final m = jsonDecode(await _prefsFile.readAsString())
-          as Map<String, dynamic>;
+      final m =
+          jsonDecode(await _prefsFile.readAsString()) as Map<String, dynamic>;
       if (!mounted) return;
       setState(() {
         onlineSearch = m['onlineSearch'] != false;
@@ -445,16 +1005,21 @@ class _HomePageState extends State<HomePage> {
       });
     } catch (_) {}
   }
+
   void _savePrefs() {
-    _prefsFile.writeAsString(jsonEncode({
-      'onlineSearch': onlineSearch,
-      'disclosureAccepted': _disclosureAccepted,
-    })).catchError((_) => _prefsFile);
+    _prefsFile
+        .writeAsString(jsonEncode({
+          'onlineSearch': onlineSearch,
+          'disclosureAccepted': _disclosureAccepted,
+        }))
+        .catchError((_) => _prefsFile);
   }
+
   void _setOnlineSearch(bool v) {
     setState(() => onlineSearch = v);
     _savePrefs();
   }
+
   /// قبل از اولین جستجوی آنلاین پذیرش قوانین را بگیر.
   Future<bool> _ensureOnlineConsent() async {
     if (!onlineSearch || _disclosureAccepted) return true;
@@ -496,15 +1061,17 @@ class _HomePageState extends State<HomePage> {
     final artist = r.proposal?.artist.isNotEmpty == true
         ? r.proposal!.artist
         : r.clueArtist;
-    final title = r.proposal?.title.isNotEmpty == true
-        ? r.proposal!.title
-        : r.clueTitle;
+    final title =
+        r.proposal?.title.isNotEmpty == true ? r.proposal!.title : r.clueTitle;
     return '${norm(artist)}|${norm(title)}';
   }
 
   Set<String> _versionSet(SongRow r) {
     final t = r.proposal?.title ?? r.clueTitle;
-    return versionRe.allMatches(t).map((m) => m.group(1)!.toLowerCase()).toSet();
+    return versionRe
+        .allMatches(t)
+        .map((m) => m.group(1)!.toLowerCase())
+        .toSet();
   }
 
   double _quality(SongRow r) {
@@ -521,8 +1088,8 @@ class _HomePageState extends State<HomePage> {
     final groups = <String, List<SongRow>>{};
     for (final r in rows) {
       // نامطمئن/ناشناخته/ریمیکس با اسم حذف نمی‌شوند؛ فقط هش دقیق
-      if (r.status != 'certain' && r.status != 'cleaned' &&
-          r.status != 'done') continue;
+      if (r.status != 'certain' && r.status != 'cleaned' && r.status != 'done')
+        continue;
       final key = _dupKey(r);
       if (key != '|') groups.putIfAbsent(key, () => []).add(r);
     }
@@ -532,9 +1099,11 @@ class _HomePageState extends State<HomePage> {
       final used = <SongRow>{};
       for (final r in g) {
         if (used.contains(r)) continue;
-        final cluster = g.where((o) =>
-            _versionSet(o).toString() == _versionSet(r).toString() &&
-            (o.duration - r.duration).abs() <= 2).toList();
+        final cluster = g
+            .where((o) =>
+                _versionSet(o).toString() == _versionSet(r).toString() &&
+                (o.duration - r.duration).abs() <= 2)
+            .toList();
         if (cluster.length > 1) {
           clusters.add(cluster);
           used.addAll(cluster);
@@ -581,6 +1150,7 @@ class _HomePageState extends State<HomePage> {
       }
     }
   }
+
   DateTime? _lastOnlineCheck;
   bool _lastOnline = true;
 
@@ -631,7 +1201,8 @@ class _HomePageState extends State<HomePage> {
         ),
       );
       if (resume != true) return false;
-      _lastOnlineCheck = null; // دوباره چک کن؛ اگر هنوز قطع بود دیالوگ تکرار می‌شود
+      _lastOnlineCheck =
+          null; // دوباره چک کن؛ اگر هنوز قطع بود دیالوگ تکرار می‌شود
     }
     return true;
   }
@@ -689,8 +1260,7 @@ class _HomePageState extends State<HomePage> {
               type == 'apply'
                   ? 'اعمال تغییرات نیمه‌کاره مانده است.'
                   : 'اسکن نیمه‌کاره مانده است.',
-              style: TextStyle(
-                  fontFamily: 'Vazirmatn', color: pal.muted)),
+              style: TextStyle(fontFamily: 'Vazirmatn', color: pal.muted)),
           actions: [
             TextButton(
                 onPressed: () => Navigator.pop(ctx, false),
@@ -698,8 +1268,8 @@ class _HomePageState extends State<HomePage> {
             FilledButton(
                 style: FilledButton.styleFrom(backgroundColor: kGold),
                 onPressed: () => Navigator.pop(ctx, true),
-                child: Text('ادامه',
-                    style: TextStyle(color: Color(0xFF2A1A05)))),
+                child:
+                    Text('ادامه', style: TextStyle(color: Color(0xFF2A1A05)))),
           ],
         ),
       ),
@@ -716,7 +1286,8 @@ class _HomePageState extends State<HomePage> {
         .map((e) => rowFromJson(e as Map<String, dynamic>))
         .toList();
     // محافظ: اگر آهنگ‌های چک‌پوینت مال پوشه‌ی دیگری‌اند، ادامه نده
-    if (folders.isEmpty || folders.any(isRootFolder) ||
+    if (folders.isEmpty ||
+        folders.any(isRootFolder) ||
         rows.any((r) => !isInSelectedFolders(r.path, folders))) {
       await _clearCheckpoint();
       if (mounted) {
@@ -748,6 +1319,7 @@ class _HomePageState extends State<HomePage> {
       await scan(resume: true);
     }
   }
+
   String? message;
 
   static const demo = String.fromEnvironment('DEMO');
@@ -769,32 +1341,72 @@ class _HomePageState extends State<HomePage> {
   void _seedDemo() {
     folders = ['/storage/emulated/0/Music', '/storage/emulated/0/Telegram'];
     Candidate c(String a, String t, String al, String art) => Candidate(
-        artist: a, title: t, album: al, artworkUrl: art, via: 'iTunes', duration: 300);
+        artist: a,
+        title: t,
+        album: al,
+        artworkUrl: art,
+        via: 'iTunes',
+        duration: 300);
     rows = [
-      SongRow(file: '01 - Setarehaye Sorbi.mp3', path: '/x/1.mp3', format: 'mp3',
-          duration: 305, status: 'certain', selected: true,
-          oldArtist: 'Ebi GahMusic.com', oldTitle: 'Setarehaye Sorbi',
+      SongRow(
+          file: '01 - Setarehaye Sorbi.mp3',
+          path: '/x/1.mp3',
+          format: 'mp3',
+          duration: 305,
+          status: 'certain',
+          selected: true,
+          oldArtist: 'Ebi GahMusic.com',
+          oldTitle: 'Setarehaye Sorbi',
           proposal: c('Ebi', 'Setarehaye Sorbi', 'Setarehaye Sorbi', '')),
-      SongRow(file: '07 Shekveh.mp3', path: '/x/2.mp3', format: 'mp3',
-          duration: 280, status: 'uncertain',
-          oldArtist: 'Leila Forouhar', oldTitle: 'Shekveh',
+      SongRow(
+          file: '07 Shekveh.mp3',
+          path: '/x/2.mp3',
+          format: 'mp3',
+          duration: 280,
+          status: 'uncertain',
+          oldArtist: 'Leila Forouhar',
+          oldTitle: 'Shekveh',
           candidates: [
             c('Leila Forouhar', 'Shekveh', 'Shance', ''),
             c('Leila Forouhar', 'Shekveh (Live)', 'Live', ''),
           ]),
-      SongRow(file: 'Shohreh - [ Listen2Music.ir].mp3', path: '/x/3.mp3',
-          format: 'mp3', duration: 260, status: 'cleaned',
-          oldArtist: 'Shohreh [ Listen2Music.ir]', oldTitle: 'Kalaghe Dom Siyah',
-          proposal: Candidate(artist: 'Shohreh', title: 'Kalaghe Dom Siyah',
-              album: 'Panjereha', via: 'تگ فعلی تمیز‌شده')),
-      SongRow(file: 'lori.editt.mp3', path: '/x/4.mp3', format: 'mp3',
-          duration: 200, status: 'unknown'),
-      SongRow(file: 'Radio-Alizo-Siavash-Ghomayshi Mix.mp3', path: '/x/5.mp3',
-          format: 'mp3', duration: 900, status: 'mix-skip',
-          oldArtist: 'Radio Alizo', oldTitle: 'Siavash Ghomayshi Mix'),
-      SongRow(file: 'Hayedeh - Dashtestani.mp3', path: '/x/6.mp3', format: 'm4a',
-          duration: 320, status: 'certain', selected: true, misnamed: true,
-          oldArtist: 'Hayedeh', oldTitle: 'Dashtestani',
+      SongRow(
+          file: 'Shohreh - [ Listen2Music.ir].mp3',
+          path: '/x/3.mp3',
+          format: 'mp3',
+          duration: 260,
+          status: 'cleaned',
+          oldArtist: 'Shohreh [ Listen2Music.ir]',
+          oldTitle: 'Kalaghe Dom Siyah',
+          proposal: Candidate(
+              artist: 'Shohreh',
+              title: 'Kalaghe Dom Siyah',
+              album: 'Panjereha',
+              via: 'تگ فعلی تمیز‌شده')),
+      SongRow(
+          file: 'lori.editt.mp3',
+          path: '/x/4.mp3',
+          format: 'mp3',
+          duration: 200,
+          status: 'unknown'),
+      SongRow(
+          file: 'Radio-Alizo-Siavash-Ghomayshi Mix.mp3',
+          path: '/x/5.mp3',
+          format: 'mp3',
+          duration: 900,
+          status: 'mix-skip',
+          oldArtist: 'Radio Alizo',
+          oldTitle: 'Siavash Ghomayshi Mix'),
+      SongRow(
+          file: 'Hayedeh - Dashtestani.mp3',
+          path: '/x/6.mp3',
+          format: 'm4a',
+          duration: 320,
+          status: 'certain',
+          selected: true,
+          misnamed: true,
+          oldArtist: 'Hayedeh',
+          oldTitle: 'Dashtestani',
           proposal: c('Hayedeh', 'Dashtestani', 'Golden 2', '')),
     ];
     rows[1].proposal = rows[1].candidates.first;
@@ -809,7 +1421,9 @@ class _HomePageState extends State<HomePage> {
       currentStage = 'تمیزکردن واترمارک و نوشتن تگ';
       phase = Phase.applying;
     } else if (demo == 'done') {
-      appliedCount = 3; coverCount = 2; lyricsCount = 2;
+      appliedCount = 3;
+      coverCount = 2;
+      lyricsCount = 2;
       applyFinished = true;
       _correctedCache = null;
       appliedPaths.addAll([rows[0].path, rows[5].path]);
@@ -830,8 +1444,7 @@ class _HomePageState extends State<HomePage> {
 
   Future<void> _serviceStart(String title) async {
     try {
-      await _channel.invokeMethod('startService',
-          {'title': title, 'text': ''});
+      await _channel.invokeMethod('startService', {'title': title, 'text': ''});
     } catch (_) {}
   }
 
@@ -879,8 +1492,7 @@ class _HomePageState extends State<HomePage> {
                   textDirection: TextDirection.ltr,
                   style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
               const SizedBox(height: 8),
-              Text('کپی شد',
-                  style: TextStyle(color: kCertain, fontSize: 13)),
+              Text('کپی شد', style: TextStyle(color: kCertain, fontSize: 13)),
             ],
           ),
           actions: [
@@ -893,8 +1505,8 @@ class _HomePageState extends State<HomePage> {
                 await Clipboard.setData(
                     const ClipboardData(text: SUPPORT_EMAIL));
                 if (ctx.mounted) {
-                  ScaffoldMessenger.of(ctx).showSnackBar(
-                      const SnackBar(content: Text('کپی شد')));
+                  ScaffoldMessenger.of(ctx)
+                      .showSnackBar(const SnackBar(content: Text('کپی شد')));
                 }
               },
               child: const Text('کپی ایمیل'),
@@ -914,7 +1526,6 @@ class _HomePageState extends State<HomePage> {
     );
   }
 
-
   Future<void> _openDonate() async {
     var copied = false;
     await showDialog<void>(
@@ -924,8 +1535,7 @@ class _HomePageState extends State<HomePage> {
         child: StatefulBuilder(
           builder: (ctx, setState) => AlertDialog(
             backgroundColor: pal.card,
-            title:
-                Text('حمایت از سازنده', style: TextStyle(color: pal.cream)),
+            title: Text('حمایت از سازنده', style: TextStyle(color: pal.cream)),
             content: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
@@ -963,13 +1573,13 @@ class _HomePageState extends State<HomePage> {
     );
   }
 
-  Future<void> _openPrivacy() =>
-      _openUrl('$kRepoUrl/blob/main/PRIVACY.md');
+  Future<void> _openPrivacy() => _openUrl('$kRepoUrl/blob/main/PRIVACY.md');
 
   Future<void> _shareApp() async {
     try {
       await _channel.invokeMethod('shareText', {
-        'text': 'TagNava — تگ، کاور و متن آهنگ‌ها را مرتب کن\n$kRepoUrl/releases',
+        'text':
+            'TagNava — تگ، کاور و متن آهنگ‌ها را مرتب کن\n$kRepoUrl/releases',
       });
     } catch (_) {}
   }
@@ -1008,7 +1618,8 @@ class _HomePageState extends State<HomePage> {
       releaseUrl = (j['html_url'] ?? '$kRepoUrl/releases').toString();
       if (tag.isNotEmpty && _isNewer(tag, appVersion)) {
         title = 'نسخه‌ی جدید هست';
-        body = 'نسخه‌ی ${_faDigits(tag.replaceFirst(RegExp(r"^v"), ""))} منتشر شده.';
+        body =
+            'نسخه‌ی ${_faDigits(tag.replaceFirst(RegExp(r"^v"), ""))} منتشر شده.';
       } else {
         title = 'به‌روز هستی';
         body = 'همین نسخه‌ی ${_faDigits(appVersion)} آخرین نسخه است.';
@@ -1070,8 +1681,8 @@ class _HomePageState extends State<HomePage> {
 
   Future<void> _serviceStop({String? doneTitle, String? doneText}) async {
     try {
-      await _channel.invokeMethod('stopService',
-          {'doneTitle': doneTitle, 'doneText': doneText});
+      await _channel.invokeMethod(
+          'stopService', {'doneTitle': doneTitle, 'doneText': doneText});
     } catch (_) {}
   }
 
@@ -1129,8 +1740,8 @@ class _HomePageState extends State<HomePage> {
     if (folders.isEmpty) return;
     if (!await _ensureOnlineConsent()) return;
     if (folders.any(isRootFolder)) {
-      setState(() =>
-          message = 'پوشه‌ی اصلی گوشی را نمی‌شود اسکن کرد؛ پوشه‌ی آهنگ‌ها را انتخاب کن');
+      setState(() => message =
+          'پوشه‌ی اصلی گوشی را نمی‌شود اسکن کرد؛ پوشه‌ی آهنگ‌ها را انتخاب کن');
       return;
     }
     final donePaths = resume ? rows.map((r) => r.path).toSet() : <String>{};
@@ -1154,10 +1765,11 @@ class _HomePageState extends State<HomePage> {
     try {
       final files = <File>[
         for (final dirPath in folders)
-          ...Directory(dirPath)
-              .listSync()
-              .whereType<File>()
-              .where((f) => ['.mp3', '.m4a', '.flac'].contains(
+          ...Directory(dirPath).listSync().whereType<File>().where((f) => [
+                '.mp3',
+                '.m4a',
+                '.flac'
+              ].contains(
                   f.path.toLowerCase().substring(f.path.lastIndexOf('.')))),
       ]..sort((a, b) => a.path.toLowerCase().compareTo(b.path.toLowerCase()));
       final searcher = Searcher(
@@ -1171,7 +1783,8 @@ class _HomePageState extends State<HomePage> {
           setState(() {
             scanProgress = files.isEmpty ? 1 : i / files.length;
             scanStatus = name;
-            _serviceUpdate('در حال اسکن و شناسایی',
+            _serviceUpdate(
+                'در حال اسکن و شناسایی',
                 '$name — ${faNum(files.length - i)} آهنگ مانده',
                 (scanProgress * 100).round());
           });
@@ -1193,11 +1806,21 @@ class _HomePageState extends State<HomePage> {
           error = '$e';
         }
         final info = FileInfo(
-          file: name, path: f.path, ext: ext, format: format,
-          duration: tag.duration, artist: tag.artist, title: tag.title,
-          album: tag.album, year: tag.year, genre: tag.genre,
-          track: tag.track, hasCover: tag.hasCover,
-          hasLyrics: tag.hasLyrics, misnamed: format != ext, error: error,
+          file: name,
+          path: f.path,
+          ext: ext,
+          format: format,
+          duration: tag.duration,
+          artist: tag.artist,
+          title: tag.title,
+          album: tag.album,
+          year: tag.year,
+          genre: tag.genre,
+          track: tag.track,
+          hasCover: tag.hasCover,
+          hasLyrics: tag.hasLyrics,
+          misnamed: format != ext,
+          error: error,
         );
         if (donePaths.contains(f.path)) continue;
         if (onlineSearch && !await _networkGate('scan')) {
@@ -1263,13 +1886,13 @@ class _HomePageState extends State<HomePage> {
     if (!await _ensureOnlineConsent()) return;
     // محافظ: فقط آهنگ‌های داخل پوشه‌ی انتخاب‌شده دست می‌خورند
     if (rows.any((r) => !isInSelectedFolders(r.path, folders))) {
-      setState(() => message =
-          'بعضی آهنگ‌ها مال این پوشه نیستند؛ از اول اسکن کن');
+      setState(
+          () => message = 'بعضی آهنگ‌ها مال این پوشه نیستند؛ از اول اسکن کن');
       return;
     }
     queue = rows.where((r) => r.selected && r.proposal != null).toList();
-    if (queue.isEmpty &&
-        !(deleteDuplicates && duplicatePaths.isNotEmpty)) return;
+    if (queue.isEmpty && !(deleteDuplicates && duplicatePaths.isNotEmpty))
+      return;
     finishedPaths.clear();
     applyNotes.clear();
     applyErrors = [];
@@ -1315,8 +1938,12 @@ class _HomePageState extends State<HomePage> {
         if (!backup.containsKey(row.file)) {
           final tag = await readTags(row.path, row.format);
           backup[row.file] = {
-            'artist': tag.artist, 'title': tag.title, 'album': tag.album,
-            'year': tag.year, 'genre': tag.genre, 'track': tag.track,
+            'artist': tag.artist,
+            'title': tag.title,
+            'album': tag.album,
+            'year': tag.year,
+            'genre': tag.genre,
+            'track': tag.track,
             'cover_b64':
                 tag.coverBytes != null ? base64Encode(tag.coverBytes!) : null,
             'lyrics': tag.lyrics,
@@ -1354,12 +1981,19 @@ class _HomePageState extends State<HomePage> {
         setState(() => currentStage =
             cleaned ? 'تمیزکردن واترمارک و نوشتن تگ' : 'نوشتن تگ روی فایل');
         await writeTags(
-          row.path, row.format,
+          row.path,
+          row.format,
           {
-            'artist': meta.artist, 'title': meta.title, 'album': meta.album,
-            'year': meta.year, 'genre': meta.genre, 'track': meta.track,
+            'artist': meta.artist,
+            'title': meta.title,
+            'album': meta.album,
+            'year': meta.year,
+            'genre': meta.genre,
+            'track': meta.track,
           },
-          cover: cover, lyrics: lyrics, clearMissing: cleaned,
+          cover: cover,
+          lyrics: lyrics,
+          clearMissing: cleaned,
         );
         if (cover != null) {
           // راستی‌آزمایی: کاور واقعاً داخل فایل نشست؟
@@ -1418,7 +2052,8 @@ class _HomePageState extends State<HomePage> {
     }
     if (!cancelled && deleteDuplicates && duplicatePaths.isNotEmpty) {
       _detectDuplicates();
-      for (final path in duplicatePaths.where((p) => isInSelectedFolders(p, folders))) {
+      for (final path
+          in duplicatePaths.where((p) => isInSelectedFolders(p, folders))) {
         final file = File(path);
         try {
           if (!await file.exists()) continue;
@@ -1426,7 +2061,8 @@ class _HomePageState extends State<HomePage> {
             currentStage = 'حذف تکراری‌ها';
           });
           _serviceUpdate('در حال اعمال تغییرات', 'حذف تکراری‌ها', 100);
-          final dupDir = Directory('${File(path).parent.path}/_musicfixer_backup/duplicates');
+          final dupDir = Directory(
+              '${File(path).parent.path}/_musicfixer_backup/duplicates');
           await dupDir.create(recursive: true);
           var name = path.split('/').last;
           var dest = File('${dupDir.path}/$name');
@@ -1473,51 +2109,52 @@ class _HomePageState extends State<HomePage> {
     var restored = 0;
     final errors = <String>[];
     for (final dir in folders) {
-    final backup = await _readBackup(dir);
-    for (final entry in backup.entries) {
-      final path = '$dir/${entry.key}';
-      if (!await File(path).exists()) {
-        errors.add('${entry.key}: فایل پیدا نشد');
-        continue;
-      }
-      try {
-        final e = entry.value as Map<String, dynamic>;
-        final head =
-            await File(path).openRead(0, 16).expand((x) => x).toList();
-        final format = sniffFormat(head) ?? path.split('.').last;
-        await writeTags(
-          path, format,
-          {
-            'artist': (e['artist'] ?? '') as String,
-            'title': (e['title'] ?? '') as String,
-            'album': (e['album'] ?? '') as String,
-            'year': (e['year'] ?? '') as String,
-            'genre': (e['genre'] ?? '') as String,
-            'track': (e['track'] ?? '') as String,
-          },
-          cover: e['cover_b64'] != null
-              ? base64Decode(e['cover_b64'] as String)
-              : <int>[],
-          lyrics: (e['lyrics'] ?? '') as String,
-          clearMissing: true,
-        );
-        restored++;
-      } catch (err) {
-        errors.add('${entry.key}: $err');
-      }
-    }
-    try {
-      final dupDir = Directory('$dir/_musicfixer_backup/duplicates');
-      if (await dupDir.exists()) {
-        await for (final f in dupDir.list()) {
-          if (f is File) {
-            final name = f.uri.pathSegments.last;
-            final dest = File('$dir/$name');
-            if (!await dest.exists()) await f.copy(dest.path);
-          }
+      final backup = await _readBackup(dir);
+      for (final entry in backup.entries) {
+        final path = '$dir/${entry.key}';
+        if (!await File(path).exists()) {
+          errors.add('${entry.key}: فایل پیدا نشد');
+          continue;
+        }
+        try {
+          final e = entry.value as Map<String, dynamic>;
+          final head =
+              await File(path).openRead(0, 16).expand((x) => x).toList();
+          final format = sniffFormat(head) ?? path.split('.').last;
+          await writeTags(
+            path,
+            format,
+            {
+              'artist': (e['artist'] ?? '') as String,
+              'title': (e['title'] ?? '') as String,
+              'album': (e['album'] ?? '') as String,
+              'year': (e['year'] ?? '') as String,
+              'genre': (e['genre'] ?? '') as String,
+              'track': (e['track'] ?? '') as String,
+            },
+            cover: e['cover_b64'] != null
+                ? base64Decode(e['cover_b64'] as String)
+                : <int>[],
+            lyrics: (e['lyrics'] ?? '') as String,
+            clearMissing: true,
+          );
+          restored++;
+        } catch (err) {
+          errors.add('${entry.key}: $err');
         }
       }
-    } catch (_) {}
+      try {
+        final dupDir = Directory('$dir/_musicfixer_backup/duplicates');
+        if (await dupDir.exists()) {
+          await for (final f in dupDir.list()) {
+            if (f is File) {
+              final name = f.uri.pathSegments.last;
+              final dest = File('$dir/$name');
+              if (!await dest.exists()) await f.copy(dest.path);
+            }
+          }
+        }
+      } catch (_) {}
     }
     await _scanMedia([
       for (final dir in folders)
@@ -1535,8 +2172,8 @@ class _HomePageState extends State<HomePage> {
 
   Future<void> renameSelected() async {
     if (rows.any((r) => !isInSelectedFolders(r.path, folders))) {
-      setState(() => message =
-          'بعضی آهنگ‌ها مال این پوشه نیستند؛ از اول اسکن کن');
+      setState(
+          () => message = 'بعضی آهنگ‌ها مال این پوشه نیستند؛ از اول اسکن کن');
       return;
     }
     final selected = rows.where((r) => r.proposal != null).toList();
@@ -1607,13 +2244,11 @@ class _HomePageState extends State<HomePage> {
               style: TextStyle(fontFamily: 'Vazirmatn', color: pal.cream)),
           actions: [
             TextButton(
-                onPressed: () => Navigator.pop(ctx, false),
-                child: Text('نه')),
+                onPressed: () => Navigator.pop(ctx, false), child: Text('نه')),
             FilledButton(
                 style: FilledButton.styleFrom(backgroundColor: kGold),
                 onPressed: () => Navigator.pop(ctx, true),
-                child: Text('بله',
-                    style: TextStyle(color: Color(0xFF2A1A05)))),
+                child: Text('بله', style: TextStyle(color: Color(0xFF2A1A05)))),
           ],
         ),
       ),
@@ -1622,14 +2257,14 @@ class _HomePageState extends State<HomePage> {
     await _clearCheckpoint();
     if (deleteBackup) {
       for (final dir in folders) {
-      try {
-        final d = Directory('$dir/_musicfixer_backup');
-        // فقط پوشه‌ی بکاپ خود برنامه، با فایل بکاپ داخلش
-        if (d.path.endsWith('/_musicfixer_backup') &&
-            await File('${d.path}/tags_backup.json').exists()) {
-          await d.delete(recursive: true);
-        }
-      } catch (_) {}
+        try {
+          final d = Directory('$dir/_musicfixer_backup');
+          // فقط پوشه‌ی بکاپ خود برنامه، با فایل بکاپ داخلش
+          if (d.path.endsWith('/_musicfixer_backup') &&
+              await File('${d.path}/tags_backup.json').exists()) {
+            await d.delete(recursive: true);
+          }
+        } catch (_) {}
       }
     }
     if (!mounted) return;
@@ -1661,9 +2296,10 @@ class _HomePageState extends State<HomePage> {
       body: Container(
         decoration: BoxDecoration(
           gradient: RadialGradient(
-            center: Alignment(0.9, -0.9),
-            radius: 1.6,
+            center: const Alignment(0.9, -0.9),
+            radius: 1.7,
             colors: [pal.gradientTop, pal.bg],
+            stops: const [0, 0.75],
           ),
         ),
         child: SafeArea(
@@ -1681,17 +2317,31 @@ class _HomePageState extends State<HomePage> {
 
   Widget _header() {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(2, 4, 16, 8),
+      padding: const EdgeInsets.fromLTRB(8, 8, 16, 10),
       child: Row(
         children: [
-          ClipRRect(
-            borderRadius: BorderRadius.circular(12),
-            child: Image.asset('assets/icon.png', width: 44, height: 44),
+          Container(
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(14),
+              boxShadow: pal.cardShadow,
+            ),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(14),
+              child: Image.asset('assets/icon.png', width: 46, height: 46),
+            ),
           ),
           SizedBox(width: 12),
-          Text('تگ، کاور و متن آهنگ‌ها را مرتب کن',
-              style: TextStyle(fontSize: 14, color: pal.muted)),
-          const Spacer(),
+          Expanded(
+            child: Text('تگ، کاور و متن آهنگ‌ها را مرتب کن',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w800,
+                    color: pal.cream)),
+          ),
+          const EqualizerBars(height: 16, bars: 5),
+          SizedBox(width: 6),
           IconButton(
             padding: EdgeInsets.zero,
             constraints: const BoxConstraints.tightFor(width: 40, height: 40),
@@ -1717,31 +2367,38 @@ class _HomePageState extends State<HomePage> {
       {void Function(int done, int total)? onProgress}) async {
     final key = folders.join('|');
     final cached = _correctedCache;
-    if (cached != null && _correctedKey == key &&
+    if (cached != null &&
+        _correctedKey == key &&
         (_correctedOnline || !online)) {
       return cached;
     }
     List<TasteSong> songs;
     var usedOnline = online;
-    if (rows.isNotEmpty && _rowsKey == key &&
-        (_rowsOnline || !online)) {
+    if (rows.isNotEmpty && _rowsKey == key && (_rowsOnline || !online)) {
       usedOnline = _rowsOnline;
       songs = [
         for (final r in rows)
           if (r.proposal != null &&
-              (r.status == 'certain' || r.status == 'cleaned' ||
+              (r.status == 'certain' ||
+                  r.status == 'cleaned' ||
                   r.status == 'done'))
             TasteSong(
-                artist: r.proposal!.artist, title: r.proposal!.title,
-                genre: r.proposal!.genre, year: r.proposal!.year,
-                path: r.path, lyrics: embeddedLyrics[r.path] ?? '',
-                coverBytes: embeddedCovers[r.path], status: r.status)
+                artist: r.proposal!.artist,
+                title: r.proposal!.title,
+                genre: r.proposal!.genre,
+                year: r.proposal!.year,
+                path: r.path,
+                lyrics: embeddedLyrics[r.path] ?? '',
+                coverBytes: embeddedCovers[r.path],
+                status: r.status)
           else
             TasteSong(
                 artist: r.clueArtist.isNotEmpty ? r.clueArtist : r.oldArtist,
                 title: r.clueTitle.isNotEmpty ? r.clueTitle : r.oldTitle,
-                path: r.path, lyrics: embeddedLyrics[r.path] ?? '',
-                coverBytes: embeddedCovers[r.path], status: r.status),
+                path: r.path,
+                lyrics: embeddedLyrics[r.path] ?? '',
+                coverBytes: embeddedCovers[r.path],
+                status: r.status),
       ];
     } else {
       if (folders.isEmpty || !await _ensureStorage()) return [];
@@ -1804,95 +2461,151 @@ class _HomePageState extends State<HomePage> {
   }
 
   Widget _drawerRow(IconData icon, String label, VoidCallback? onTap) {
-    return ListTile(
-      leading: Icon(icon, color: pal.cream, size: 26),
-      title: Text(label,
-          style: TextStyle(color: pal.cream, fontSize: 17)),
-      contentPadding: const EdgeInsets.symmetric(horizontal: 24, vertical: 2),
-      onTap: onTap,
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
+      child: Material(
+          type: MaterialType.transparency,
+          child: ListTile(
+            leading: iconBadge(icon),
+            title: Text(label,
+                style: TextStyle(
+                    color: pal.cream,
+                    fontSize: 16,
+                    fontWeight: FontWeight.w600)),
+            contentPadding:
+                const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
+            onTap: onTap,
+          )),
     );
   }
 
   Widget _settingsDrawer() {
     return Drawer(
       backgroundColor: pal.bg,
-      child: SafeArea(
-        child: ListView(
-          padding: EdgeInsets.zero,
-          children: [
-            const SizedBox(height: 20),
-            Center(
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(28),
-                child: Image.asset('assets/icon.png', width: 96, height: 96),
-              ),
-            ),
-            const SizedBox(height: 20),
-            _drawerRow(Icons.favorite, 'سلیقه‌ی من', () {
-              Navigator.pop(context);
-              _openTaste();
-            }),
-            _drawerRow(Icons.mood, 'حال‌وهوا', () {
-              Navigator.pop(context);
-              _openMood();
-            }),
-            _drawerRow(Icons.restore, 'بازگردانی از بکاپ',
-                folders.isEmpty
-                    ? null
-                    : () {
-                        Navigator.pop(context);
-                        restore();
-                      }),
-            SwitchListTile(
-              secondary: Icon(
-                  widget.light ? Icons.light_mode : Icons.dark_mode,
-                  color: pal.cream, size: 26),
-              title: Text('تم روشن',
-                  style: TextStyle(color: pal.cream, fontSize: 17)),
-              contentPadding:
-                  const EdgeInsets.symmetric(horizontal: 24, vertical: 2),
-              value: widget.light,
-              activeColor: kGold,
-              onChanged: widget.onLightChanged,
-            ),
-            _drawerRow(Icons.settings, 'تنظیمات', () {
-              Navigator.pop(context);
-              _openSettingsPage();
-            }),
-            Divider(color: pal.border, height: 32),
-            _drawerRow(Icons.system_update, 'بررسی به‌روزرسانی', () {
-              Navigator.pop(context);
-              _checkUpdate();
-            }),
-            _drawerRow(Icons.support_agent, 'پشتیبانی', () {
-              Navigator.pop(context);
-              _openSupport();
-            }),
-            _drawerRow(Icons.share, 'اشتراک‌گذاری برنامه', () {
-              Navigator.pop(context);
-              _shareApp();
-            }),
-            _drawerRow(Icons.privacy_tip_outlined, 'حریم خصوصی', () {
-              Navigator.pop(context);
-              _openPrivacy();
-            }),
-            _drawerRow(Icons.favorite_border, 'حمایت از سازنده', () {
-              Navigator.pop(context);
-              _openDonate();
-            }),
-            _drawerRow(Icons.code, 'GitHub', () {
-              Navigator.pop(context);
-              _openGitHub();
-            }),
-            ListTile(
-              leading: Icon(Icons.info_outline, color: pal.cream, size: 26),
-              title: Text('نسخه ${_faDigits(appVersion)}',
-                  style: TextStyle(color: pal.cream, fontSize: 17)),
-              contentPadding:
-                  const EdgeInsets.symmetric(horizontal: 24, vertical: 2),
-            ),
-            const SizedBox(height: 16),
-          ],
+      shape: const RoundedRectangleBorder(
+        borderRadius:
+            BorderRadiusDirectional.horizontal(start: Radius.circular(28)),
+      ),
+      child: Container(
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [
+              pal.gradientTop.withValues(alpha: pal.light ? 0.55 : 0.8),
+              pal.bg
+            ],
+            stops: const [0, 0.45],
+          ),
+        ),
+        child: SafeArea(
+          child: Material(
+              type: MaterialType.transparency,
+              child: ListView(
+                padding: EdgeInsets.zero,
+                children: [
+                  const SizedBox(height: 24),
+                  Center(
+                    child: Container(
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(32),
+                        boxShadow: pal.cardShadow,
+                      ),
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(32),
+                        child: Image.asset('assets/icon.png',
+                            width: 104, height: 104),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  const Center(child: GradientRule()),
+                  const SizedBox(height: 18),
+                  _drawerRow(Icons.favorite, 'سلیقه‌ی من', () {
+                    Navigator.pop(context);
+                    _openTaste();
+                  }),
+                  _drawerRow(Icons.mood, 'حال‌وهوا', () {
+                    Navigator.pop(context);
+                    _openMood();
+                  }),
+                  _drawerRow(
+                      Icons.restore,
+                      'بازگردانی از بکاپ',
+                      folders.isEmpty
+                          ? null
+                          : () {
+                              Navigator.pop(context);
+                              restore();
+                            }),
+                  Padding(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
+                    child: Material(
+                        type: MaterialType.transparency,
+                        child: SwitchListTile(
+                          secondary: iconBadge(widget.light
+                              ? Icons.light_mode
+                              : Icons.dark_mode),
+                          title: Text('تم روشن',
+                              style: TextStyle(
+                                  color: pal.cream,
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.w600)),
+                          contentPadding: const EdgeInsets.symmetric(
+                              horizontal: 12, vertical: 2),
+                          value: widget.light,
+                          onChanged: widget.onLightChanged,
+                        )),
+                  ),
+                  _drawerRow(Icons.settings, 'تنظیمات', () {
+                    Navigator.pop(context);
+                    _openSettingsPage();
+                  }),
+                  Divider(color: pal.border, height: 32),
+                  _drawerRow(Icons.system_update, 'بررسی به‌روزرسانی', () {
+                    Navigator.pop(context);
+                    _checkUpdate();
+                  }),
+                  _drawerRow(Icons.support_agent, 'پشتیبانی', () {
+                    Navigator.pop(context);
+                    _openSupport();
+                  }),
+                  _drawerRow(Icons.share, 'اشتراک‌گذاری برنامه', () {
+                    Navigator.pop(context);
+                    _shareApp();
+                  }),
+                  _drawerRow(Icons.shield_outlined, 'حریم خصوصی', () {
+                    Navigator.pop(context);
+                    _openPrivacy();
+                  }),
+                  _drawerRow(Icons.volunteer_activism, 'حمایت از سازنده', () {
+                    Navigator.pop(context);
+                    _openDonate();
+                  }),
+                  _drawerRow(Icons.code, 'GitHub', () {
+                    Navigator.pop(context);
+                    _openGitHub();
+                  }),
+                  Padding(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
+                    child: Material(
+                        type: MaterialType.transparency,
+                        child: ListTile(
+                          leading: iconBadge(Icons.info_outline),
+                          title: Text('نسخه ${_faDigits(appVersion)}',
+                              style: TextStyle(
+                                  color: pal.cream,
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.w600)),
+                          contentPadding: const EdgeInsets.symmetric(
+                              horizontal: 12, vertical: 2),
+                        )),
+                  ),
+                  const SizedBox(height: 16),
+                ],
+              )),
         ),
       ),
     );
@@ -1914,17 +2627,32 @@ class _HomePageState extends State<HomePage> {
   }
 
   Widget _goldButton(String label, VoidCallback? onTap) {
-    return FilledButton(
-      onPressed: onTap,
-      style: FilledButton.styleFrom(
-        backgroundColor: kGold,
-        foregroundColor: const Color(0xFF2A1A05),
-        padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 14),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-        textStyle: TextStyle(
-            fontFamily: 'Vazirmatn', fontSize: 16, fontWeight: FontWeight.w700),
+    // دکمه‌ی اصلی: قرص گرادیان نارنجی→طلایی (اسپاتیفای + ساوندکلاد).
+    return Container(
+      decoration: BoxDecoration(
+        gradient: onTap == null ? null : pal.accentGradient,
+        color: onTap == null ? pal.soft : null,
+        borderRadius: BorderRadius.circular(kRadiusPill),
+        boxShadow: onTap == null ? null : pal.cardShadow,
       ),
-      child: Text(label),
+      child: FilledButton(
+        onPressed: onTap,
+        style: FilledButton.styleFrom(
+          backgroundColor: Colors.transparent,
+          disabledBackgroundColor: Colors.transparent,
+          shadowColor: Colors.transparent,
+          foregroundColor: const Color(0xFF2A1A05),
+          disabledForegroundColor: pal.muted,
+          padding: const EdgeInsets.symmetric(horizontal: 26, vertical: 15),
+          shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(kRadiusPill)),
+          textStyle: const TextStyle(
+              fontFamily: 'Vazirmatn',
+              fontSize: 16,
+              fontWeight: FontWeight.w800),
+        ),
+        child: Text(label),
+      ),
     );
   }
 
@@ -1933,10 +2661,13 @@ class _HomePageState extends State<HomePage> {
       onPressed: onTap,
       style: OutlinedButton.styleFrom(
         foregroundColor: pal.cream,
+        backgroundColor: pal.card.withValues(alpha: 0.65),
         side: BorderSide(color: pal.borderStrong),
-        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-        textStyle: TextStyle(fontFamily: 'Vazirmatn', fontSize: 15),
+        padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 15),
+        shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(kRadiusPill)),
+        textStyle: const TextStyle(
+            fontFamily: 'Vazirmatn', fontSize: 15, fontWeight: FontWeight.w700),
       ),
       child: Text(label),
     );
@@ -1945,73 +2676,66 @@ class _HomePageState extends State<HomePage> {
   Widget _emptyView() {
     return Padding(
       padding: const EdgeInsets.all(20),
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Container(
-            width: 168, height: 168,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              gradient: RadialGradient(colors: [
-                kBurgundy.withOpacity(0.55),
-                kBurgundy.withOpacity(0.08),
-              ]),
-              border: Border.all(color: kGold.withOpacity(0.35)),
-            ),
-            child: Icon(Icons.album, size: 104,
-                color: pal.light ? kBurgundy : kGold),
-          ),
-          SizedBox(height: 22),
-          Text('هنوز اسکنی انجام نشده',
-              style: TextStyle(
-                  fontSize: 20, fontWeight: FontWeight.w700, color: pal.cream)),
-          SizedBox(height: 8),
-          Text('پوشه‌ی آهنگ‌ها را انتخاب کن تا شروع کنیم',
-              style: TextStyle(fontSize: 14, color: pal.muted)),
-          SizedBox(height: 26),
-          for (final f in folders)
-            Container(
-              margin: const EdgeInsets.only(bottom: 8),
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-              decoration: BoxDecoration(
-                color: pal.card,
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: pal.border),
-              ),
-              child: Row(mainAxisSize: MainAxisSize.min, children: [
-                Icon(Icons.folder, color: kGold, size: 18),
-                SizedBox(width: 8),
-                Flexible(
-                  child: Text(f,
-                      textDirection: TextDirection.ltr,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(color: pal.muted, fontSize: 13)),
-                ),
-                IconButton(
-                  icon: Icon(Icons.close, color: pal.muted, size: 18),
-                  visualDensity: VisualDensity.compact,
-                  onPressed: () =>
-                      setState(() => folders = [...folders]..remove(f)),
-                ),
-              ]),
-            ),
-          SizedBox(height: 6),
-          Row(
+      child: Center(
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              _ghostButton(
-                  folders.isEmpty ? 'انتخاب پوشه' : 'افزودن پوشه', pickFolder),
-              SizedBox(width: 12),
-              _goldButton(
-                  'اسکن و شناسایی', folders.isEmpty ? null : scan),
+              // نشان امضای برنامه: تگ طلایی متحرک.
+              const TagEmblem(),
+              SizedBox(height: 26),
+              Text('هنوز اسکنی انجام نشده',
+                  style: TextStyle(
+                      fontSize: 26,
+                      fontWeight: FontWeight.w800,
+                      color: pal.cream)),
+              SizedBox(height: 8),
+              Text('پوشه‌ی آهنگ‌ها را انتخاب کن تا شروع کنیم',
+                  style: TextStyle(fontSize: 15, color: pal.muted)),
+              SizedBox(height: 26),
+              for (final f in folders)
+                Container(
+                  margin: const EdgeInsets.only(bottom: 8),
+                  padding: const EdgeInsetsDirectional.fromSTEB(16, 6, 6, 6),
+                  decoration:
+                      musicCard(color: pal.elevated, radius: kRadiusPill),
+                  child: Row(mainAxisSize: MainAxisSize.min, children: [
+                    Icon(Icons.folder, color: pal.accentText, size: 18),
+                    SizedBox(width: 8),
+                    Flexible(
+                      child: Text(f,
+                          textDirection: TextDirection.ltr,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(color: pal.muted, fontSize: 13)),
+                    ),
+                    IconButton(
+                      icon: Icon(Icons.close, color: pal.muted, size: 18),
+                      visualDensity: VisualDensity.compact,
+                      onPressed: () =>
+                          setState(() => folders = [...folders]..remove(f)),
+                    ),
+                  ]),
+                ),
+              SizedBox(height: 6),
+              Wrap(
+                alignment: WrapAlignment.center,
+                spacing: 12,
+                runSpacing: 10,
+                children: [
+                  _ghostButton(folders.isEmpty ? 'انتخاب پوشه' : 'افزودن پوشه',
+                      pickFolder),
+                  _goldButton('اسکن و شناسایی', folders.isEmpty ? null : scan),
+                ],
+              ),
+              if (message != null) ...[
+                SizedBox(height: 18),
+                Text(message!, style: TextStyle(color: kUnknown)),
+              ],
             ],
           ),
-          if (message != null) ...[
-            SizedBox(height: 18),
-            Text(message!, style: TextStyle(color: kUnknown)),
-          ],
-        ],
+        ),
       ),
     );
   }
@@ -2023,14 +2747,18 @@ class _HomePageState extends State<HomePage> {
         children: [
           Text('${faNum((scanProgress * 100).round())}٪',
               style: TextStyle(
-                  fontSize: 44, fontWeight: FontWeight.w800, color: kGold)),
-          SizedBox(height: 16),
+                  fontSize: 56,
+                  fontWeight: FontWeight.w800,
+                  color: pal.accentText)),
+          SizedBox(height: 10),
+          const EqualizerBars(height: 24, bars: 11),
+          SizedBox(height: 18),
           LinearProgressIndicator(
             value: scanProgress,
-            minHeight: 8,
-            borderRadius: BorderRadius.circular(8),
-            backgroundColor: pal.card,
-            valueColor: AlwaysStoppedAnimation(kGold),
+            minHeight: 10,
+            borderRadius: BorderRadius.circular(kRadiusPill),
+            backgroundColor: pal.soft,
+            valueColor: const AlwaysStoppedAnimation(kOrange),
           ),
           SizedBox(height: 16),
           Text(scanStatus,
@@ -2043,21 +2771,35 @@ class _HomePageState extends State<HomePage> {
               itemBuilder: (context, i) {
                 if (i >= rows.length) return _skeletonRow(i);
                 final r = rows[rows.length - 1 - i];
-                return ListTile(
-                  dense: true,
-                  leading: Container(
-                    width: 10, height: 10,
-                    decoration: BoxDecoration(
-                        color: statusColor[r.status],
-                        shape: BoxShape.circle),
-                  ),
-                  title: Text(r.file,
-                      textDirection: TextDirection.ltr,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(color: pal.cream, fontSize: 13)),
-                  subtitle: Text(statusLabel[r.status] ?? r.status,
-                      style: TextStyle(color: pal.muted, fontSize: 12)),
+                return Container(
+                  margin: const EdgeInsets.only(bottom: 8),
+                  decoration: musicCard(radius: kRadiusRow, shadow: false),
+                  child: Material(
+                      type: MaterialType.transparency,
+                      child: ListTile(
+                        dense: true,
+                        leading: Container(
+                          width: 12,
+                          height: 12,
+                          decoration: BoxDecoration(
+                              color: statusColor[r.status],
+                              shape: BoxShape.circle,
+                              border: Border.all(
+                                  color:
+                                      statusColor[r.status]!.withOpacity(0.4),
+                                  width: 3)),
+                        ),
+                        title: Text(r.file,
+                            textDirection: TextDirection.ltr,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                                color: pal.cream,
+                                fontSize: 13,
+                                fontWeight: FontWeight.w600)),
+                        subtitle: Text(statusLabel[r.status] ?? r.status,
+                            style: TextStyle(color: pal.muted, fontSize: 12)),
+                      )),
                 );
               },
             ),
@@ -2072,21 +2814,23 @@ class _HomePageState extends State<HomePage> {
       height: 12,
       decoration: BoxDecoration(
         color: pal.muted.withOpacity(0.25),
-        borderRadius: BorderRadius.circular(6),
+        borderRadius: BorderRadius.circular(kRadiusPill),
       ),
     );
     final row = Padding(
       padding: const EdgeInsets.symmetric(vertical: 10),
       child: Row(children: [
         Container(
-          width: 44, height: 44,
+          width: 52,
+          height: 52,
           decoration: BoxDecoration(
             color: pal.muted.withOpacity(0.2),
-            borderRadius: BorderRadius.circular(10),
+            borderRadius: BorderRadius.circular(14),
           ),
         ),
         SizedBox(width: 12),
-        Expanded(child: Column(
+        Expanded(
+            child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             FractionallySizedBox(widthFactor: 0.75, child: bar),
@@ -2110,26 +2854,25 @@ class _HomePageState extends State<HomePage> {
     final applicable =
         status != 'unknown' && status != 'mix-skip' && status != 'done';
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-      decoration: BoxDecoration(
-        color: pal.card,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: pal.border),
-      ),
+      padding: const EdgeInsetsDirectional.fromSTEB(14, 4, 6, 4),
+      decoration: musicCard(color: pal.elevated, radius: kRadiusPill),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
           Container(
-            width: 9, height: 9,
+            width: 9,
+            height: 9,
             decoration: BoxDecoration(
                 color: statusColor[status], shape: BoxShape.circle),
           ),
           SizedBox(width: 7),
           Text('${statusLabel[status]} ${faNum(sel)}/${faNum(total)}',
-              style: TextStyle(fontSize: 13, color: pal.cream)),
+              style: TextStyle(
+                  fontSize: 13, color: pal.cream, fontWeight: FontWeight.w700)),
           if (applicable)
             SizedBox(
-              width: 34, height: 34,
+              width: 34,
+              height: 34,
               child: Checkbox(
                 tristate: true,
                 value: sel == 0 ? false : (sel == total ? true : null),
@@ -2147,12 +2890,10 @@ class _HomePageState extends State<HomePage> {
   }
 
   Widget _resultsView() {
-    final visible =
-        rows.where((r) => !appliedPaths.contains(r.path)).toList();
+    final visible = rows.where((r) => !appliedPaths.contains(r.path)).toList();
     final selected = rows.where((r) => r.selected).length;
-    final official = rows
-        .where((r) => r.selected && r.status != 'cleaned')
-        .length;
+    final official =
+        rows.where((r) => r.selected && r.status != 'cleaned').length;
     final cleaned =
         rows.where((r) => r.selected && r.status == 'cleaned').length;
     final untouched = rows.length - selected;
@@ -2168,10 +2909,11 @@ class _HomePageState extends State<HomePage> {
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(color: pal.muted, fontSize: 12)),
               SizedBox(height: 8),
-              Row(
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
                 children: [
                   _ghostButton('انتخاب پوشه', pickFolder),
-                  SizedBox(width: 8),
                   _goldButton('اسکن و شناسایی', scan),
                 ],
               ),
@@ -2190,26 +2932,38 @@ class _HomePageState extends State<HomePage> {
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 10, 16, 6),
           child: Wrap(
-            spacing: 8, runSpacing: 8,
+            spacing: 8,
+            runSpacing: 8,
             children: [
-              for (final s in ['certain', 'uncertain', 'cleaned', 'done', 'unknown', 'mix-skip'])
+              for (final s in [
+                'certain',
+                'uncertain',
+                'cleaned',
+                'done',
+                'unknown',
+                'mix-skip'
+              ])
                 if (_count(s) > 0) _categoryChip(s),
             ],
           ),
         ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 2, 16, 0),
+        Container(
+          margin: const EdgeInsets.fromLTRB(16, 4, 16, 0),
+          padding: const EdgeInsetsDirectional.fromSTEB(16, 4, 8, 4),
+          decoration: musicCard(radius: kRadiusRow, shadow: false),
           child: Row(
             children: [
               Text('حذف تکراری‌ها',
-                  style: TextStyle(color: pal.cream, fontSize: 15)),
+                  style: TextStyle(
+                      color: pal.cream,
+                      fontSize: 15,
+                      fontWeight: FontWeight.w700)),
               if (deleteDuplicates && duplicatePaths.isNotEmpty)
                 Text('  ${faNum(duplicatePaths.length)} تکراری',
                     style: TextStyle(color: kUnknown, fontSize: 13)),
               const Spacer(),
               Switch(
                 value: deleteDuplicates,
-                activeColor: kGold,
                 onChanged: (v) => setState(() {
                   deleteDuplicates = v;
                   if (v) _detectDuplicates();
@@ -2219,12 +2973,13 @@ class _HomePageState extends State<HomePage> {
           ),
         ),
         Container(
-          margin: const EdgeInsets.fromLTRB(16, 6, 16, 10),
-          padding: const EdgeInsets.all(14),
+          margin: const EdgeInsets.fromLTRB(16, 10, 16, 12),
+          padding: const EdgeInsets.all(18),
           decoration: BoxDecoration(
-            color: pal.card,
-            borderRadius: BorderRadius.circular(18),
-            border: Border.all(color: pal.border),
+            gradient: pal.heroGradient,
+            borderRadius: BorderRadius.circular(28),
+            border: Border.all(color: kGold.withValues(alpha: 0.35)),
+            boxShadow: pal.cardShadow,
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -2233,19 +2988,31 @@ class _HomePageState extends State<HomePage> {
                 children: [
                   Text('خلاصه‌ی تغییرات',
                       style: TextStyle(
-                          fontWeight: FontWeight.w700, color: pal.cream)),
+                          fontSize: 16,
+                          fontWeight: FontWeight.w800,
+                          color: pal.cream)),
+                  SizedBox(width: 10),
+                  const EqualizerBars(height: 16, bars: 5),
                   const Spacer(),
                   Text('${faNum(selected)} آهنگ انتخاب شده',
-                      style: TextStyle(color: kGold, fontSize: 18,
+                      style: TextStyle(
+                          color: pal.accentText,
+                          fontSize: 18,
                           fontWeight: FontWeight.w800)),
                 ],
               ),
               SizedBox(height: 10),
               Row(
                 children: [
-                  Expanded(child: _summaryItem('تگ رسمی + کاور + متن', official, kCertain)),
-                  Expanded(child: _summaryItem('فقط تمیزکردن واترمارک', cleaned, kCleaned)),
-                  Expanded(child: _summaryItem('دست‌نخورده می‌ماند', untouched, kMix)),
+                  Expanded(
+                      child: _summaryItem(
+                          'تگ رسمی + کاور + متن', official, kCertain)),
+                  Expanded(
+                      child: _summaryItem(
+                          'فقط تمیزکردن واترمارک', cleaned, kCleaned)),
+                  Expanded(
+                      child:
+                          _summaryItem('دست‌نخورده می‌ماند', untouched, kMix)),
                 ],
               ),
             ],
@@ -2260,7 +3027,8 @@ class _HomePageState extends State<HomePage> {
           child: ListView.builder(
             padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
             itemCount: visible.length,
-            itemBuilder: (_, i) => Entrance(index: i, child: _rowTile(visible[i])),
+            itemBuilder: (_, i) =>
+                Entrance(index: i, child: _rowTile(visible[i])),
           ),
         ),
       ],
@@ -2274,8 +3042,10 @@ class _HomePageState extends State<HomePage> {
         children: [
           AnimatedCount(n,
               style: TextStyle(
-                  color: color, fontSize: 18, fontWeight: FontWeight.w800)),
-          Text(label, textAlign: TextAlign.center, style: TextStyle(color: pal.muted, fontSize: 11)),
+                  color: color, fontSize: 24, fontWeight: FontWeight.w800)),
+          Text(label,
+              textAlign: TextAlign.center,
+              style: TextStyle(color: pal.muted, fontSize: 11)),
         ],
       ),
     );
@@ -2288,19 +3058,23 @@ class _HomePageState extends State<HomePage> {
     if (art.isNotEmpty) {
       child = Image.network(
         art.replaceAll('600x600', '100x100'),
-        width: size, height: size, fit: BoxFit.cover,
+        width: size,
+        height: size,
+        fit: BoxFit.cover,
         loadingBuilder: (_, child, progress) =>
             progress == null ? child : _letterTile(row, size),
         errorBuilder: (_, __, ___) => _letterTile(row, size),
       );
     } else if (embedded != null) {
       child = Image.memory(Uint8List.fromList(embedded),
-          width: size, height: size, fit: BoxFit.cover,
+          width: size,
+          height: size,
+          fit: BoxFit.cover,
           errorBuilder: (_, __, ___) => _letterTile(row, size));
     } else {
       child = _letterTile(row, size);
     }
-    return ClipRRect(borderRadius: BorderRadius.circular(10), child: child);
+    return ClipRRect(borderRadius: BorderRadius.circular(14), child: child);
   }
 
   Widget _letterTile(SongRow row, double size) {
@@ -2310,13 +3084,24 @@ class _HomePageState extends State<HomePage> {
     final letter = name.isEmpty ? '♪' : name[0].toUpperCase();
     final hue = (name.hashCode.abs() % 360).toDouble();
     return Container(
-      width: size, height: size,
-      color: HSLColor.fromAHSL(1, hue, 0.45, 0.32).toColor(),
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: AlignmentDirectional.topStart,
+          end: AlignmentDirectional.bottomEnd,
+          colors: [
+            HSLColor.fromAHSL(1, hue, 0.5, 0.42).toColor(),
+            HSLColor.fromAHSL(1, (hue + 40) % 360, 0.55, 0.24).toColor(),
+          ],
+        ),
+      ),
       alignment: Alignment.center,
       child: Text(letter,
           style: TextStyle(
-              color: pal.cream, fontSize: size * 0.45,
-              fontWeight: FontWeight.w700)),
+              color: Colors.white,
+              fontSize: size * 0.45,
+              fontWeight: FontWeight.w800)),
     );
   }
 
@@ -2333,13 +3118,14 @@ class _HomePageState extends State<HomePage> {
         mainAxisSize: MainAxisSize.min,
         children: [
           Container(
-            width: 7, height: 7,
+            width: 7,
+            height: 7,
             decoration: BoxDecoration(color: color, shape: BoxShape.circle),
           ),
           SizedBox(width: 6),
           Text(statusLabel[status]!,
-              style: TextStyle(color: color, fontSize: 12,
-                  fontWeight: FontWeight.w500)),
+              style: TextStyle(
+                  color: color, fontSize: 12, fontWeight: FontWeight.w700)),
         ],
       ),
     );
@@ -2354,19 +3140,15 @@ class _HomePageState extends State<HomePage> {
         ? '—'
         : '${row.proposal!.artist} — ${row.proposal!.title}';
     return Container(
-      margin: const EdgeInsets.only(bottom: 10),
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: pal.card,
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: pal.border),
-      ),
+      margin: const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.all(14),
+      decoration: musicCard(color: pal.elevated),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             children: [
-              _coverTile(row, 52),
+              _coverTile(row, 64),
               SizedBox(width: 12),
               Expanded(
                 child: Column(
@@ -2374,9 +3156,12 @@ class _HomePageState extends State<HomePage> {
                   children: [
                     Text(row.file,
                         textDirection: TextDirection.ltr,
-                        maxLines: 1, overflow: TextOverflow.ellipsis,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                         style: TextStyle(
-                            color: pal.cream, fontWeight: FontWeight.w500)),
+                            color: pal.cream,
+                            fontSize: 15,
+                            fontWeight: FontWeight.w700)),
                     if (row.misnamed)
                       Text('پسوند فایل اشتباه است',
                           style: TextStyle(color: kUnknown, fontSize: 11)),
@@ -2393,12 +3178,12 @@ class _HomePageState extends State<HomePage> {
                             decoration: BoxDecoration(
                               color: kUnknown.withOpacity(0.16),
                               borderRadius: BorderRadius.circular(20),
-                              border: Border.all(
-                                  color: kUnknown.withOpacity(0.65)),
+                              border:
+                                  Border.all(color: kUnknown.withOpacity(0.65)),
                             ),
                             child: Text('تکراری — حذف می‌شود',
-                                style: TextStyle(
-                                    color: kUnknown, fontSize: 12)),
+                                style:
+                                    TextStyle(color: kUnknown, fontSize: 12)),
                           ),
                         ],
                       ],
@@ -2415,12 +3200,15 @@ class _HomePageState extends State<HomePage> {
           ),
           SizedBox(height: 10),
           Text('تگ فعلی: ${row.oldArtist} — ${row.oldTitle}',
-              maxLines: 1, overflow: TextOverflow.ellipsis,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
               style: TextStyle(color: pal.muted, fontSize: 12)),
           SizedBox(height: 3),
           Text('پیشنهاد: $proposalText',
-              maxLines: 1, overflow: TextOverflow.ellipsis,
-              style: TextStyle(color: pal.cream, fontSize: 13)),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                  color: pal.cream, fontSize: 14, fontWeight: FontWeight.w600)),
           if (row.status == 'uncertain' && row.candidates.length > 1)
             Padding(
               padding: const EdgeInsets.only(top: 8),
@@ -2448,10 +3236,13 @@ class _HomePageState extends State<HomePage> {
 
   Widget _resultsBar() {
     if (showFinishBar) {
-      return Padding(
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+      return Container(
+        margin: const EdgeInsets.fromLTRB(12, 4, 12, 12),
+        padding: const EdgeInsets.fromLTRB(12, 12, 12, 12),
+        decoration: musicCard(color: pal.elevated, radius: 28),
         child: Wrap(
-          spacing: 10, runSpacing: 10,
+          spacing: 10,
+          runSpacing: 10,
           alignment: WrapAlignment.center,
           children: [
             _goldButton('نمایش نتایج', _openFolder),
@@ -2462,10 +3253,13 @@ class _HomePageState extends State<HomePage> {
       );
     }
     final selected = rows.where((r) => r.selected).length;
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+    return Container(
+      margin: const EdgeInsets.fromLTRB(12, 4, 12, 12),
+      padding: const EdgeInsets.fromLTRB(12, 12, 12, 12),
+      decoration: musicCard(color: pal.elevated, radius: 28),
       child: Wrap(
-        spacing: 10, runSpacing: 10,
+        spacing: 10,
+        runSpacing: 10,
         alignment: WrapAlignment.spaceBetween,
         children: [
           if (applyFinished) _ghostButton('بازگردانی از بکاپ', restore),
@@ -2492,14 +3286,17 @@ class _HomePageState extends State<HomePage> {
           children: [
             Text('${faNum(percent)}٪',
                 style: TextStyle(
-                    fontSize: 52, fontWeight: FontWeight.w800, color: kGold)),
+                    fontSize: 56,
+                    fontWeight: FontWeight.w800,
+                    color: pal.accentText)),
             SizedBox(width: 16),
             Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text('در حال اعمال تغییرات',
                     style: TextStyle(
-                        fontSize: 19, fontWeight: FontWeight.w700,
+                        fontSize: 19,
+                        fontWeight: FontWeight.w700,
                         color: pal.cream)),
                 Text(
                     '${faNum(applyDone)} از ${faNum(total)} آهنگ انجام شد — ${faNum(remaining)} آهنگ مانده',
@@ -2511,23 +3308,26 @@ class _HomePageState extends State<HomePage> {
         SizedBox(height: 16),
         LinearProgressIndicator(
           value: total == 0 ? 0 : applyDone / total,
-          minHeight: 9,
-          borderRadius: BorderRadius.circular(9),
-          backgroundColor: pal.card,
-          valueColor: AlwaysStoppedAnimation(kGold),
+          minHeight: 10,
+          borderRadius: BorderRadius.circular(kRadiusPill),
+          backgroundColor: pal.soft,
+          valueColor: const AlwaysStoppedAnimation(kOrange),
         ),
+        SizedBox(height: 14),
+        const EqualizerBars(height: 20, bars: 9),
         if (current != null) ...[
           SizedBox(height: 20),
           Container(
-            padding: const EdgeInsets.all(14),
+            padding: const EdgeInsets.all(16),
             decoration: BoxDecoration(
-              color: pal.deep,
-              borderRadius: BorderRadius.circular(18),
-              border: Border.all(color: kGold.withOpacity(0.5)),
+              gradient: pal.heroGradient,
+              borderRadius: BorderRadius.circular(28),
+              border: Border.all(color: kGold.withValues(alpha: 0.5)),
+              boxShadow: pal.cardShadow,
             ),
             child: Row(
               children: [
-                _coverTile(current!, 64),
+                _coverTile(current!, 72),
                 SizedBox(width: 14),
                 Expanded(
                   child: Column(
@@ -2535,17 +3335,22 @@ class _HomePageState extends State<HomePage> {
                     children: [
                       Text(
                           '${current!.proposal?.artist} — ${current!.proposal?.title}',
-                          maxLines: 1, overflow: TextOverflow.ellipsis,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                           style: TextStyle(
-                              color: pal.cream, fontSize: 16,
+                              color: pal.cream,
+                              fontSize: 16,
                               fontWeight: FontWeight.w700)),
                       Text(current!.file,
                           textDirection: TextDirection.ltr,
-                          maxLines: 1, overflow: TextOverflow.ellipsis,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                           style: TextStyle(color: pal.muted, fontSize: 12)),
                       SizedBox(height: 6),
                       Text('الان: $currentStage…',
-                          style: TextStyle(color: kGold)),
+                          style: TextStyle(
+                              color: pal.accentText,
+                              fontWeight: FontWeight.w700)),
                     ],
                   ),
                 ),
@@ -2571,14 +3376,12 @@ class _HomePageState extends State<HomePage> {
     final isCurrent = current?.path == row.path;
     return Container(
       margin: const EdgeInsets.only(bottom: 8),
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-      decoration: BoxDecoration(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+      decoration: musicCard(
         color: isCurrent ? pal.deep : pal.card,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(
-            color: isCurrent
-                ? kGold.withOpacity(0.6)
-                : pal.border),
+        radius: kRadiusRow,
+        shadow: isCurrent,
+        borderColor: isCurrent ? kGold.withValues(alpha: 0.6) : pal.border,
       ),
       child: Row(
         children: [
@@ -2592,12 +3395,12 @@ class _HomePageState extends State<HomePage> {
             size: 20,
           ),
           SizedBox(width: 10),
-          _coverTile(row, 36),
+          _coverTile(row, 44),
           SizedBox(width: 10),
           Expanded(
-            child: Text(
-                '${row.proposal?.artist} — ${row.proposal?.title}',
-                maxLines: 1, overflow: TextOverflow.ellipsis,
+            child: Text('${row.proposal?.artist} — ${row.proposal?.title}',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
                 style: TextStyle(
                     color: done || isCurrent ? pal.cream : pal.muted)),
           ),
@@ -2607,8 +3410,7 @@ class _HomePageState extends State<HomePage> {
                 : isCurrent
                     ? 'در حال انجام…'
                     : 'در صف',
-            style: TextStyle(
-                color: done ? kCertain : pal.muted, fontSize: 12),
+            style: TextStyle(color: done ? kCertain : pal.muted, fontSize: 12),
           ),
         ],
       ),
@@ -2622,12 +3424,24 @@ class _HomePageState extends State<HomePage> {
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          Icon(hasErrors ? Icons.warning_amber : Icons.check_circle,
-              size: 84, color: hasErrors ? kUncertain : kCertain),
+          Container(
+            width: 132,
+            height: 132,
+            decoration: BoxDecoration(
+              gradient: pal.heroGradient,
+              shape: BoxShape.circle,
+              border: Border.all(color: kGold.withValues(alpha: 0.4)),
+              boxShadow: pal.cardShadow,
+            ),
+            child: Icon(hasErrors ? Icons.warning_amber : Icons.check_circle,
+                size: 72, color: hasErrors ? kUncertain : kCertain),
+          ),
+          SizedBox(height: 16),
+          const EqualizerBars(height: 20, bars: 9),
           SizedBox(height: 18),
           Text(hasErrors ? 'تغییرات با چند خطا تمام شد' : 'تغییرات تمام شد',
               style: TextStyle(
-                  fontSize: 22, fontWeight: FontWeight.w800, color: pal.cream)),
+                  fontSize: 26, fontWeight: FontWeight.w800, color: pal.cream)),
           SizedBox(height: 12),
           Text(
               '${faNum(appliedCount)} آهنگ درست شد · ${faNum(coverCount)} کاور · ${faNum(lyricsCount)} متن آهنگ${deletedCount > 0 ? ' · ${faNum(deletedCount)} تکراری حذف شد' : ''}'
@@ -2644,7 +3458,8 @@ class _HomePageState extends State<HomePage> {
           ],
           SizedBox(height: 30),
           Wrap(
-            spacing: 10, runSpacing: 10,
+            spacing: 10,
+            runSpacing: 10,
             alignment: WrapAlignment.center,
             children: [
               _goldButton('نمایش نتایج', _openFolder),
@@ -2655,11 +3470,10 @@ class _HomePageState extends State<HomePage> {
             ],
           ),
         ],
-        ),
+      ),
     );
   }
 }
-
 
 /// برق ملایم اسکلتون‌ها.
 class _Shimmer extends StatefulWidget {
@@ -2680,16 +3494,16 @@ class _ShimmerState extends State<_Shimmer>
     _c.dispose();
     super.dispose();
   }
+
   @override
   Widget build(BuildContext context) {
     return FadeTransition(
-      opacity: Tween(begin: 0.35, end: 0.9).animate(
-          CurvedAnimation(parent: _c, curve: Curves.easeInOut)),
+      opacity: Tween(begin: 0.35, end: 0.9)
+          .animate(CurvedAnimation(parent: _c, curve: Curves.easeInOut)),
       child: widget.child,
     );
   }
 }
-
 
 /// صفحه‌ی تنظیمات: ظاهر، ایمنی و درباره.
 class SettingsPage extends StatefulWidget {
@@ -2718,9 +3532,17 @@ class SettingsPage extends StatefulWidget {
 class _SettingsPageState extends State<SettingsPage> {
   late bool _online = widget.onlineSearch;
 
-  Widget _section(String t) => ListTile(
-        title: Text(t,
-            style: const TextStyle(color: kGold, fontWeight: FontWeight.w700)),
+  Widget _section(String t) => Padding(
+        padding: const EdgeInsets.fromLTRB(4, 18, 4, 10),
+        child: Row(children: [
+          Text(t,
+              style: TextStyle(
+                  color: pal.accentText,
+                  fontWeight: FontWeight.w800,
+                  fontSize: 16)),
+          SizedBox(width: 10),
+          const EqualizerBars(height: 14, bars: 5),
+        ]),
       );
 
   @override
@@ -2729,44 +3551,68 @@ class _SettingsPageState extends State<SettingsPage> {
     return Scaffold(
       backgroundColor: pal.bg,
       appBar: AppBar(
-        backgroundColor: pal.card,
+        backgroundColor: pal.bg,
         foregroundColor: pal.cream,
         title: const Text('تنظیمات',
-            style: TextStyle(fontFamily: 'Vazirmatn')),
+            style: TextStyle(
+                fontFamily: 'Vazirmatn',
+                fontWeight: FontWeight.w800,
+                fontSize: 22)),
+        actions: const [
+          Padding(
+            padding: EdgeInsetsDirectional.only(end: 16),
+            child: Center(child: EqualizerBars(height: 16, bars: 5)),
+          ),
+        ],
       ),
       body: SafeArea(
-        child: ListView(
-          children: [
-            _section('ایمنی'),
-            ListTile(
-              leading: Icon(Icons.restore, color: pal.cream),
-              title: Text('بازگردانی از بکاپ',
-                  style: TextStyle(color: pal.cream)),
-              subtitle: Text(
-                  widget.folders.isEmpty
-                      ? 'اول پوشه‌ی آهنگ‌ها را انتخاب کن'
-                      : widget.folders.join('\n'),
-                  style: TextStyle(color: pal.muted, fontSize: 12)),
-              onTap: widget.onRestore,
-            ),
-            _section('حریم خصوصی'),
-            SwitchListTile(
-              secondary: Icon(Icons.cloud_outlined, color: pal.cream),
-              title: Text('جستجوی آنلاین', style: TextStyle(color: pal.cream)),
-              subtitle: Text(
-                  _online
-                      ? 'اسم خواننده و آهنگ برای شناسایی فرستاده می‌شود'
-                      : 'فقط تگ فعلی تمیز می‌شود؛ چیزی فرستاده نمی‌شود',
-                  style: TextStyle(color: pal.muted, fontSize: 12)),
-              value: _online,
-              activeColor: kGold,
-              onChanged: (v) {
-                setState(() => _online = v);
-                widget.onOnlineSearchChanged(v);
-              },
-            ),
-          ],
-        ),
+        child: Material(
+            type: MaterialType.transparency,
+            child: ListView(
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
+              children: [
+                _section('ایمنی'),
+                Container(
+                  decoration: musicCard(color: pal.elevated),
+                  child: Material(
+                      type: MaterialType.transparency,
+                      child: ListTile(
+                        leading: iconBadge(Icons.restore),
+                        title: Text('بازگردانی از بکاپ',
+                            style: TextStyle(
+                                color: pal.cream, fontWeight: FontWeight.w700)),
+                        subtitle: Text(
+                            widget.folders.isEmpty
+                                ? 'اول پوشه‌ی آهنگ‌ها را انتخاب کن'
+                                : widget.folders.join('\n'),
+                            style: TextStyle(color: pal.muted, fontSize: 12)),
+                        onTap: widget.onRestore,
+                      )),
+                ),
+                _section('حریم خصوصی'),
+                Container(
+                  decoration: musicCard(color: pal.elevated),
+                  child: Material(
+                      type: MaterialType.transparency,
+                      child: SwitchListTile(
+                        secondary: iconBadge(Icons.cloud_outlined),
+                        title: Text('جستجوی آنلاین',
+                            style: TextStyle(
+                                color: pal.cream, fontWeight: FontWeight.w700)),
+                        subtitle: Text(
+                            _online
+                                ? 'اسم خواننده و آهنگ برای شناسایی فرستاده می‌شود'
+                                : 'فقط تگ فعلی تمیز می‌شود؛ چیزی فرستاده نمی‌شود',
+                            style: TextStyle(color: pal.muted, fontSize: 12)),
+                        value: _online,
+                        onChanged: (v) {
+                          setState(() => _online = v);
+                          widget.onOnlineSearchChanged(v);
+                        },
+                      )),
+                ),
+              ],
+            )),
       ),
     );
   }
@@ -2783,9 +3629,11 @@ Future<List<TasteSong>> loadTasteSongs(List<String> folders,
     for (final dir in folders)
       ...() {
         try {
-          return Directory(dir).listSync().whereType<File>().where((f) =>
-              ['.mp3', '.m4a', '.flac']
-                  .any((e) => f.path.toLowerCase().endsWith(e)));
+          return Directory(dir).listSync().whereType<File>().where((f) => [
+                '.mp3',
+                '.m4a',
+                '.flac'
+              ].any((e) => f.path.toLowerCase().endsWith(e)));
         } catch (_) {
           return <File>[];
         }
@@ -2807,11 +3655,21 @@ Future<List<TasteSong>> loadTasteSongs(List<String> folders,
       error = '$e';
     }
     final info = FileInfo(
-      file: name, path: f.path, ext: ext, format: format,
-      duration: tag.duration, artist: tag.artist, title: tag.title,
-      album: tag.album, year: tag.year, genre: tag.genre,
-      track: tag.track, hasCover: tag.hasCover,
-      hasLyrics: tag.hasLyrics, misnamed: format != ext, error: error,
+      file: name,
+      path: f.path,
+      ext: ext,
+      format: format,
+      duration: tag.duration,
+      artist: tag.artist,
+      title: tag.title,
+      album: tag.album,
+      year: tag.year,
+      genre: tag.genre,
+      track: tag.track,
+      hasCover: tag.hasCover,
+      hasLyrics: tag.hasLyrics,
+      misnamed: format != ext,
+      error: error,
     );
     TasteSong? song;
     var status = '';
@@ -2825,9 +3683,13 @@ Future<List<TasteSong>> loadTasteSongs(List<String> folders,
                 row.status == 'done') &&
             p != null) {
           song = TasteSong(
-              artist: p.artist, title: p.title,
-              genre: p.genre, year: p.year, path: f.path,
-              lyrics: tag.lyrics ?? '', coverBytes: tag.coverBytes,
+              artist: p.artist,
+              title: p.title,
+              genre: p.genre,
+              year: p.year,
+              path: f.path,
+              lyrics: tag.lyrics ?? '',
+              coverBytes: tag.coverBytes,
               status: status);
         }
       } catch (_) {}
@@ -2838,8 +3700,10 @@ Future<List<TasteSong>> loadTasteSongs(List<String> folders,
           artist: artist.isNotEmpty ? artist : (tag.artist ?? ''),
           title: title.isNotEmpty ? title : (tag.title ?? ''),
           genre: cleanGenre(tag.genre),
-          year: cleanYear(tag.year), path: f.path,
-          lyrics: tag.lyrics ?? '', coverBytes: tag.coverBytes,
+          year: cleanYear(tag.year),
+          path: f.path,
+          lyrics: tag.lyrics ?? '',
+          coverBytes: tag.coverBytes,
           status: status);
     }
     songs.add(song);
@@ -2858,15 +3722,18 @@ class TastePage extends StatefulWidget {
   final List<TasteSong>? sample; // برای پیش‌نمایش/تست
   final Future<List<TasteSong>> Function(
       void Function(int done, int total)? onProgress)? loader;
-  const TastePage({super.key, required this.folders,
-      required this.ensureStorage, this.online = false, this.sample,
+  const TastePage(
+      {super.key,
+      required this.folders,
+      required this.ensureStorage,
+      this.online = false,
+      this.sample,
       this.loader});
   @override
   State<TastePage> createState() => _TastePageState();
 }
 
-class _TastePageState extends State<TastePage>
-    with WidgetsBindingObserver {
+class _TastePageState extends State<TastePage> with WidgetsBindingObserver {
   TasteStats? stats;
   bool loading = true;
   int _done = 0;
@@ -2915,6 +3782,7 @@ class _TastePageState extends State<TastePage>
         });
       }
     }
+
     if (widget.loader != null) {
       songs = await widget.loader!(progress);
     } else if (widget.folders.isNotEmpty && await widget.ensureStorage()) {
@@ -2936,45 +3804,59 @@ class _TastePageState extends State<TastePage>
       {bool percent = false}) {
     if (items.isEmpty) return SizedBox.shrink();
     final max = items.first.value;
-    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Padding(
-        padding: const EdgeInsets.fromLTRB(4, 18, 4, 8),
-        child: Text(title,
-            style: TextStyle(color: kGold, fontWeight: FontWeight.w800,
-                fontSize: 16)),
-      ),
-      for (final e in items)
+    return Container(
+      margin: const EdgeInsets.only(top: 14),
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
+      decoration: musicCard(color: pal.elevated),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Padding(
-          padding: const EdgeInsets.symmetric(vertical: 4),
+          padding: const EdgeInsets.fromLTRB(0, 0, 0, 8),
           child: Row(children: [
-            Expanded(
-              child: Text(e.key,
-                  maxLines: 1, overflow: TextOverflow.ellipsis,
-                  style: TextStyle(color: pal.cream)),
-            ),
+            Text(title,
+                style: TextStyle(
+                    color: pal.accentText,
+                    fontWeight: FontWeight.w800,
+                    fontSize: 17)),
             SizedBox(width: 10),
-            SizedBox(
-              width: 110,
-              child: LinearProgressIndicator(
-                value: max == 0 ? 0 : e.value / max,
-                minHeight: 7,
-                borderRadius: BorderRadius.circular(7),
-                backgroundColor: pal.card,
-                valueColor: AlwaysStoppedAnimation(kGold),
-              ),
-            ),
-            SizedBox(width: 10),
-            SizedBox(
-              width: 52,
-              child: Text(
-                  percent && stats!.total > 0
-                      ? '${faNum((e.value * 100 / stats!.total).round())}٪'
-                      : faNum(e.value),
-                  style: TextStyle(color: pal.muted)),
-            ),
+            const EqualizerBars(height: 14, bars: 5),
           ]),
         ),
-    ]);
+        for (final e in items)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 4),
+            child: Row(children: [
+              Expanded(
+                child: Text(e.key,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                        color: pal.cream, fontWeight: FontWeight.w600)),
+              ),
+              SizedBox(width: 10),
+              SizedBox(
+                width: 110,
+                child: LinearProgressIndicator(
+                  value: max == 0 ? 0 : e.value / max,
+                  minHeight: 9,
+                  borderRadius: BorderRadius.circular(kRadiusPill),
+                  backgroundColor: pal.soft,
+                  valueColor: const AlwaysStoppedAnimation(kOrange),
+                ),
+              ),
+              SizedBox(width: 10),
+              SizedBox(
+                width: 52,
+                child: Text(
+                    percent && stats!.total > 0
+                        ? '${faNum((e.value * 100 / stats!.total).round())}٪'
+                        : faNum(e.value),
+                    style: TextStyle(
+                        color: pal.accentText, fontWeight: FontWeight.w800)),
+              ),
+            ]),
+          ),
+      ]),
+    );
   }
 
   @override
@@ -2983,10 +3865,19 @@ class _TastePageState extends State<TastePage>
     return Scaffold(
       backgroundColor: pal.bg,
       appBar: AppBar(
-        backgroundColor: pal.card,
+        backgroundColor: pal.bg,
         foregroundColor: pal.cream,
         title: Text('سلیقه‌ی من',
-            style: TextStyle(fontFamily: 'Vazirmatn')),
+            style: TextStyle(
+                fontFamily: 'Vazirmatn',
+                fontWeight: FontWeight.w800,
+                fontSize: 22)),
+        actions: const [
+          Padding(
+            padding: EdgeInsetsDirectional.only(end: 16),
+            child: Center(child: EqualizerBars(height: 16, bars: 5)),
+          ),
+        ],
       ),
       body: SafeArea(
         child: loading
@@ -3012,14 +3903,15 @@ class _TastePageState extends State<TastePage>
                       child: Column(
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
-                          Icon(Icons.favorite_border, size: 72,
-                              color: pal.muted),
+                          Icon(Icons.favorite_border,
+                              size: 72, color: pal.muted),
                           SizedBox(height: 16),
                           Text(
                               widget.folders.isEmpty
                                   ? 'اول پوشه‌ی آهنگ‌ها را انتخاب کن'
                                   : 'تگی پیدا نشد',
-                              style: TextStyle(color: pal.cream,
+                              style: TextStyle(
+                                  color: pal.cream,
                                   fontSize: 17,
                                   fontWeight: FontWeight.w700)),
                         ],
@@ -3027,16 +3919,41 @@ class _TastePageState extends State<TastePage>
                     ),
                   )
                 : ListView(
-                    padding: const EdgeInsets.fromLTRB(20, 16, 20, 28),
+                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 28),
                     children: [
-                      Text('${faNum(st.total)} آهنگ',
-                          style: TextStyle(color: pal.muted)),
-                      if (st.summary.isNotEmpty) ...[
-                        SizedBox(height: 10),
-                        Text(st.summary,
-                            style: TextStyle(color: pal.cream, fontSize: 17,
-                                fontWeight: FontWeight.w700, height: 1.7)),
-                      ],
+                      Container(
+                        padding: const EdgeInsets.all(20),
+                        decoration: BoxDecoration(
+                          gradient: pal.heroGradient,
+                          borderRadius: BorderRadius.circular(28),
+                          border:
+                              Border.all(color: kGold.withValues(alpha: 0.35)),
+                          boxShadow: pal.cardShadow,
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(children: [
+                              Text('${faNum(st.total)} آهنگ',
+                                  style: TextStyle(
+                                      color: pal.accentText,
+                                      fontSize: 30,
+                                      fontWeight: FontWeight.w800)),
+                              Spacer(),
+                              const EqualizerBars(height: 24, bars: 9),
+                            ]),
+                            if (st.summary.isNotEmpty) ...[
+                              SizedBox(height: 10),
+                              Text(st.summary,
+                                  style: TextStyle(
+                                      color: pal.cream,
+                                      fontSize: 17,
+                                      fontWeight: FontWeight.w700,
+                                      height: 1.7)),
+                            ],
+                          ],
+                        ),
+                      ),
                       _section('خواننده‌های محبوب', st.artists),
                       _section('سبک‌ها', st.genres, percent: true),
                       _section('دهه‌ها', st.decades),
@@ -3058,7 +3975,6 @@ const Map<String, String> moodLabels = {
   'energetic': 'پرانرژی',
   'focus': 'تمرکز',
 };
-
 
 /// آهنگ‌های محلی یک حال‌وهوا، لایه‌ای تا پنج‌تا پر شود:
 /// ۱) قوی: امتیاز خالص مثبت؛ ۲) وابستگی: خواننده/سبکش در همین حال
@@ -3132,7 +4048,9 @@ List<TasteSong> localMoodPicks(List<TasteSong> eligible, String mood,
   if (ranked.isEmpty) return const [];
   final start = offset % ranked.length;
   final count = limit < ranked.length ? limit : ranked.length;
-  return [for (var i = 0; i < count; i++) ranked[(start + i) % ranked.length].$1];
+  return [
+    for (var i = 0; i < count; i++) ranked[(start + i) % ranked.length].$1
+  ];
 }
 
 /// خواننده‌های یک حال‌وهوا تا پنج‌تا: اول محبوب‌های همین حال، بعد
@@ -3224,9 +4142,14 @@ class MoodPage extends StatefulWidget {
   final List<DeezerTrack>? sampleDiscoveries;
   final Future<List<TasteSong>> Function(
       void Function(int done, int total)? onProgress)? loader;
-  const MoodPage({super.key, required this.folders,
-      required this.ensureStorage, this.online = false,
-      this.onlineToggleOn = true, this.sample, this.sampleDiscoveries,
+  const MoodPage(
+      {super.key,
+      required this.folders,
+      required this.ensureStorage,
+      this.online = false,
+      this.onlineToggleOn = true,
+      this.sample,
+      this.sampleDiscoveries,
       this.loader});
   @override
   State<MoodPage> createState() => _MoodPageState();
@@ -3278,8 +4201,7 @@ class _MoodPageState extends State<MoodPage> {
   Future<void> _load() async {
     if (widget.sample != null) {
       songs = widget.sample!;
-      discoveries =
-          _freshSample(mood);
+      discoveries = _freshSample(mood);
       loading = false;
       return;
     }
@@ -3291,6 +4213,7 @@ class _MoodPageState extends State<MoodPage> {
         });
       }
     }
+
     final List<TasteSong> loaded;
     if (widget.loader != null) {
       loaded = await widget.loader!(progress);
@@ -3371,19 +4294,20 @@ class _MoodPageState extends State<MoodPage> {
     // استخر بزرگ (۶۰) تا بعد از حذف خودی‌ها و مخالف‌ها هنوز برای
     // پنج کشف تازه نامزد بماند (backfill).
     final found = sortDiscoveriesForMood(
-        await client.discover(topArtists, owned, libraryArtists,
-            maxTracks: 60, offset: _songOffset, ownedSongs: ownedSongs),
-        forMood,
-        artistGenres: artistGenres,
-        preferredGenres: preferredGenres).take(20).toList();
+            await client.discover(topArtists, owned, libraryArtists,
+                maxTracks: 60, offset: _songOffset, ownedSongs: ownedSongs),
+            forMood,
+            artistGenres: artistGenres,
+            preferredGenres: preferredGenres)
+        .take(20)
+        .toList();
     try {
       Map<String, dynamic> cache = {};
       try {
         cache = jsonDecode(await _recoCacheFile.readAsString())
             as Map<String, dynamic>;
       } catch (_) {}
-      cache[key] =
-          recoCacheEntry(found, DateTime.now().millisecondsSinceEpoch);
+      cache[key] = recoCacheEntry(found, DateTime.now().millisecondsSinceEpoch);
       await _recoCacheFile.writeAsString(jsonEncode(cache));
     } catch (_) {}
     if (mounted && gen == _discoverGen) {
@@ -3403,9 +4327,7 @@ class _MoodPageState extends State<MoodPage> {
     setState(() {
       if (songsList) {
         _songOffset += 5;
-        discoveries = widget.sample != null
-            ? _freshSample(mood)
-            : [];
+        discoveries = widget.sample != null ? _freshSample(mood) : [];
       } else {
         _artistOffset += 5;
       }
@@ -3424,7 +4346,6 @@ class _MoodPageState extends State<MoodPage> {
     } catch (_) {}
   }
 
-
   /// همیشه بپرس دیزر یا اسپاتیفای؛ انتخاب یاد گرفته نمی‌شود.
   Future<void> _chooseLink(String deezerUrl, String spotifyQuery) async {
     final choice = await showDialog<String>(
@@ -3439,9 +4360,8 @@ class _MoodPageState extends State<MoodPage> {
               style: TextStyle(color: pal.muted, fontFamily: 'Vazirmatn')),
           actions: [
             TextButton(
-              onPressed: deezerUrl.isEmpty
-                  ? null
-                  : () => Navigator.pop(ctx, 'deezer'),
+              onPressed:
+                  deezerUrl.isEmpty ? null : () => Navigator.pop(ctx, 'deezer'),
               child: Text('دیزر',
                   style: TextStyle(color: kGold, fontFamily: 'Vazirmatn')),
             ),
@@ -3472,8 +4392,8 @@ class _MoodPageState extends State<MoodPage> {
   /// خطا یعنی null و کاشی حرف اول.
   static Future<List<int>?> _loadCachedImage(String url) {
     return _imageCache.putIfAbsent(url, () async {
-      final dir = Directory(
-          '${Directory.systemTemp.path}/tagnava_mood_image_cache');
+      final dir =
+          Directory('${Directory.systemTemp.path}/tagnava_mood_image_cache');
       final file = File(
           '${dir.path}/${base64Url.encode(utf8.encode(url)).replaceAll('=', '')}');
       bool isImage(List<int> b) =>
@@ -3496,8 +4416,8 @@ class _MoodPageState extends State<MoodPage> {
         final response =
             await request.close().timeout(const Duration(seconds: 5));
         if (response.statusCode != 200) return null;
-        final data = await response.fold<List<int>>(
-            [], (all, chunk) => all..addAll(chunk));
+        final data = await response
+            .fold<List<int>>([], (all, chunk) => all..addAll(chunk));
         if (!isImage(data)) return null;
         try {
           await dir.create(recursive: true);
@@ -3511,7 +4431,7 @@ class _MoodPageState extends State<MoodPage> {
   }
 
   Widget _cover({List<int>? bytes, String url = '', String name = ''}) {
-    const size = 52.0;
+    const size = 60.0;
     Widget child;
     if (url.isNotEmpty) {
       child = FutureBuilder<List<int>?>(
@@ -3520,12 +4440,16 @@ class _MoodPageState extends State<MoodPage> {
           final data = snapshot.data;
           if (data != null && data.isNotEmpty) {
             return Image.memory(Uint8List.fromList(data),
-                width: size, height: size, fit: BoxFit.cover,
+                width: size,
+                height: size,
+                fit: BoxFit.cover,
                 errorBuilder: (_, __, ___) => _letter(name, size));
           }
           if (bytes != null && bytes.isNotEmpty) {
             return Image.memory(Uint8List.fromList(bytes),
-                width: size, height: size, fit: BoxFit.cover,
+                width: size,
+                height: size,
+                fit: BoxFit.cover,
                 errorBuilder: (_, __, ___) => _letter(name, size));
           }
           return _letter(name, size);
@@ -3533,41 +4457,61 @@ class _MoodPageState extends State<MoodPage> {
       );
     } else if (bytes != null && bytes.isNotEmpty) {
       child = Image.memory(Uint8List.fromList(bytes),
-          width: size, height: size, fit: BoxFit.cover,
+          width: size,
+          height: size,
+          fit: BoxFit.cover,
           errorBuilder: (_, __, ___) => _letter(name, size));
     } else {
       child = _letter(name, size);
     }
-    return ClipRRect(borderRadius: BorderRadius.circular(10), child: child);
+    return ClipRRect(borderRadius: BorderRadius.circular(14), child: child);
   }
 
   Widget _letter(String name, double size) {
     final letter = name.isEmpty ? '♪' : name[0].toUpperCase();
     final hue = (name.hashCode.abs() % 360).toDouble();
     return Container(
-      width: size, height: size,
-      color: HSLColor.fromAHSL(1, hue, 0.45, 0.32).toColor(),
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: AlignmentDirectional.topStart,
+          end: AlignmentDirectional.bottomEnd,
+          colors: [
+            HSLColor.fromAHSL(1, hue, 0.5, 0.42).toColor(),
+            HSLColor.fromAHSL(1, (hue + 40) % 360, 0.55, 0.24).toColor(),
+          ],
+        ),
+      ),
       alignment: Alignment.center,
       child: Text(letter,
           style: TextStyle(
-              color: pal.cream, fontSize: size * 0.45,
-              fontWeight: FontWeight.w700)),
+              color: Colors.white,
+              fontSize: size * 0.45,
+              fontWeight: FontWeight.w800)),
     );
   }
 
   Widget _sectionTitle(String title, {bool? refreshSongs}) => Padding(
-        padding: const EdgeInsets.fromLTRB(4, 20, 4, 8),
+        padding: const EdgeInsets.fromLTRB(4, 22, 4, 10),
         child: Row(children: [
           Text(title,
-              style: TextStyle(color: kGold, fontWeight: FontWeight.w800,
-                  fontSize: 16)),
+              style: TextStyle(
+                  color: pal.accentText,
+                  fontWeight: FontWeight.w800,
+                  fontSize: 18)),
+          SizedBox(width: 10),
+          const EqualizerBars(height: 15, bars: 5),
           Spacer(),
           if (refreshSongs != null)
             TextButton.icon(
               onPressed: () => _refreshList(refreshSongs),
-              icon: Icon(Icons.refresh, size: 18, color: kGold),
+              icon: Icon(Icons.refresh, size: 18, color: pal.accentText),
               label: Text('تازه‌سازی',
-                  style: TextStyle(color: kGold, fontFamily: 'Vazirmatn')),
+                  style: TextStyle(
+                      color: pal.accentText,
+                      fontFamily: 'Vazirmatn',
+                      fontWeight: FontWeight.w700)),
             ),
         ]),
       );
@@ -3582,14 +4526,23 @@ class _MoodPageState extends State<MoodPage> {
     return Scaffold(
       backgroundColor: pal.bg,
       appBar: AppBar(
-        backgroundColor: pal.card,
+        backgroundColor: pal.bg,
         foregroundColor: pal.cream,
         leading: IconButton(
           icon: Icon(Icons.arrow_back),
           onPressed: () => Navigator.maybePop(context),
         ),
         title: Text('حال‌وهوا',
-            style: TextStyle(fontFamily: 'Vazirmatn')),
+            style: TextStyle(
+                fontFamily: 'Vazirmatn',
+                fontWeight: FontWeight.w800,
+                fontSize: 22)),
+        actions: const [
+          Padding(
+            padding: EdgeInsetsDirectional.only(end: 16),
+            child: Center(child: EqualizerBars(height: 16, bars: 5)),
+          ),
+        ],
       ),
       body: SafeArea(
         child: loading
@@ -3621,7 +4574,8 @@ class _MoodPageState extends State<MoodPage> {
                               widget.folders.isEmpty && widget.sample == null
                                   ? 'اول پوشه‌ی آهنگ‌ها را انتخاب کن'
                                   : 'تگی پیدا نشد',
-                              style: TextStyle(color: pal.cream,
+                              style: TextStyle(
+                                  color: pal.cream,
                                   fontSize: 17,
                                   fontWeight: FontWeight.w700)),
                         ],
@@ -3629,7 +4583,7 @@ class _MoodPageState extends State<MoodPage> {
                     ),
                   )
                 : ListView(
-                    padding: const EdgeInsets.fromLTRB(20, 16, 20, 28),
+                    padding: const EdgeInsets.fromLTRB(16, 14, 16, 28),
                     children: [
                       Wrap(
                         spacing: 8,
@@ -3664,19 +4618,24 @@ class _MoodPageState extends State<MoodPage> {
                                   color: mood == id
                                       ? const Color(0xFF2A1A05)
                                       : pal.cream,
-                                  fontWeight: FontWeight.w700),
+                                  fontWeight: FontWeight.w800,
+                                  fontSize: 15),
                               selectedColor: kGold,
-                              backgroundColor: pal.card,
-                              visualDensity: VisualDensity.compact,
+                              backgroundColor: pal.elevated,
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 14, vertical: 10),
                               labelPadding:
-                                  const EdgeInsets.symmetric(horizontal: 4),
-                              side: BorderSide(color: pal.border),
+                                  const EdgeInsets.symmetric(horizontal: 2),
+                              side: BorderSide(
+                                  color: mood == id ? kOrange : pal.border),
+                              shape: RoundedRectangleBorder(
+                                  borderRadius:
+                                      BorderRadius.circular(kRadiusPill)),
                               showCheckmark: false,
                             ),
                         ],
                       ),
                       _sectionTitle('آهنگ‌ها', refreshSongs: true),
-
                       if (!widget.online)
                         _note(widget.onlineToggleOn
                             ? 'برای کشف‌های تازه قوانین را بپذیر'
@@ -3686,7 +4645,8 @@ class _MoodPageState extends State<MoodPage> {
                           padding: const EdgeInsets.symmetric(vertical: 12),
                           child: Row(children: [
                             SizedBox(
-                              width: 20, height: 20,
+                              width: 20,
+                              height: 20,
                               child: CircularProgressIndicator(
                                   color: kGold, strokeWidth: 2.5),
                             ),
@@ -3699,44 +4659,64 @@ class _MoodPageState extends State<MoodPage> {
                         _note('آهنگ تازه‌ای پیدا نشد')
                       else
                         for (final track in discoveries.take(5))
-                          ListTile(
-                            contentPadding:
-                                const EdgeInsets.symmetric(vertical: 4),
-                            leading: _cover(
-                                url: track.coverUrl, name: track.artist),
-                            title: Text(track.title,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(color: pal.cream)),
-                            subtitle: Text(track.artist,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(color: pal.muted)),
-                            trailing:
-                                Icon(Icons.open_in_new, color: kGold),
-                            onTap: () => _chooseLink(track.link,
-                                '${track.artist} ${track.title}'),
+                          Container(
+                            margin: const EdgeInsets.only(bottom: 10),
+                            decoration: musicCard(
+                                color: pal.elevated, radius: kRadiusRow),
+                            child: Material(
+                                type: MaterialType.transparency,
+                                child: ListTile(
+                                  contentPadding: const EdgeInsets.symmetric(
+                                      horizontal: 12, vertical: 6),
+                                  leading: _cover(
+                                      url: track.coverUrl, name: track.artist),
+                                  title: Text(track.title,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                          color: pal.cream,
+                                          fontSize: 16,
+                                          fontWeight: FontWeight.w700)),
+                                  subtitle: Text(track.artist,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(color: pal.muted)),
+                                  trailing:
+                                      iconBadge(Icons.open_in_new, size: 36),
+                                  onTap: () => _chooseLink(track.link,
+                                      '${track.artist} ${track.title}'),
+                                )),
                           ),
                       _sectionTitle('خواننده‌ها', refreshSongs: false),
                       if (_artistPicks.isEmpty)
                         _note('خواننده‌ای پیدا نشد')
                       else
                         for (final artist in _artistPicks)
-                          ListTile(
-                            contentPadding:
-                                const EdgeInsets.symmetric(vertical: 4),
-                            leading: _cover(
-                                url: artist.pictureUrl,
-                                bytes: artist.coverBytes,
-                                name: artist.name),
-                            title: Text(artist.name,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(color: pal.cream)),
-                            trailing:
-                                Icon(Icons.open_in_new, color: kGold),
-                            onTap: () =>
-                                _chooseLink(artist.link, artist.name),
+                          Container(
+                            margin: const EdgeInsets.only(bottom: 10),
+                            decoration: musicCard(
+                                color: pal.elevated, radius: kRadiusRow),
+                            child: Material(
+                                type: MaterialType.transparency,
+                                child: ListTile(
+                                  contentPadding: const EdgeInsets.symmetric(
+                                      horizontal: 12, vertical: 6),
+                                  leading: _cover(
+                                      url: artist.pictureUrl,
+                                      bytes: artist.coverBytes,
+                                      name: artist.name),
+                                  title: Text(artist.name,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                          color: pal.cream,
+                                          fontSize: 16,
+                                          fontWeight: FontWeight.w700)),
+                                  trailing:
+                                      iconBadge(Icons.open_in_new, size: 36),
+                                  onTap: () =>
+                                      _chooseLink(artist.link, artist.name),
+                                )),
                           ),
                     ],
                   ),
@@ -3786,7 +4766,6 @@ class _FolderBrowserState extends State<FolderBrowser> {
     }
   }
 
-
   @override
   Widget build(BuildContext context) {
     final dirs = _dirs();
@@ -3795,80 +4774,94 @@ class _FolderBrowserState extends State<FolderBrowser> {
     return Scaffold(
       backgroundColor: pal.bg,
       appBar: AppBar(
-        backgroundColor: pal.card,
+        backgroundColor: pal.bg,
         foregroundColor: pal.cream,
         title: Text('انتخاب پوشه',
-            style: TextStyle(fontFamily: 'Vazirmatn')),
+            style: TextStyle(
+                fontFamily: 'Vazirmatn',
+                fontWeight: FontWeight.w800,
+                fontSize: 22)),
       ),
       body: SafeArea(
         child: Column(
-        children: [
-          Padding(
-            padding: const EdgeInsets.all(16),
-            child: Text(current,
-                textDirection: TextDirection.ltr,
-                style: TextStyle(color: pal.muted, fontSize: 13)),
-          ),
-          if (current != widget.start)
-            ListTile(
-              leading: Icon(Icons.arrow_upward, color: kGold),
-              title: Text('..', style: TextStyle(color: pal.cream)),
-              onTap: () =>
-                  setState(() => current = Directory(current).parent.path),
+          children: [
+            Padding(
+              padding: const EdgeInsets.all(16),
+              child: Text(current,
+                  textDirection: TextDirection.ltr,
+                  style: TextStyle(color: pal.muted, fontSize: 13)),
             ),
-          Expanded(
-            child: ListView.builder(
-              itemCount: dirs.length + audios.length,
-              itemBuilder: (_, i) {
-                if (i < dirs.length) {
-                  final d = dirs[i];
-                  final name =
-                      d.uri.pathSegments.where((e) => e.isNotEmpty).last;
+            if (current != widget.start)
+              ListTile(
+                leading: Icon(Icons.arrow_upward, color: kGold),
+                title: Text('..', style: TextStyle(color: pal.cream)),
+                onTap: () =>
+                    setState(() => current = Directory(current).parent.path),
+              ),
+            Expanded(
+              child: ListView.builder(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                itemCount: dirs.length + audios.length,
+                itemBuilder: (_, i) {
+                  if (i < dirs.length) {
+                    final d = dirs[i];
+                    final name =
+                        d.uri.pathSegments.where((e) => e.isNotEmpty).last;
+                    return Container(
+                      margin: const EdgeInsets.only(bottom: 8),
+                      decoration: musicCard(radius: kRadiusRow, shadow: false),
+                      child: Material(
+                          type: MaterialType.transparency,
+                          child: ListTile(
+                            leading: iconBadge(Icons.folder),
+                            title: Text(name,
+                                textDirection: TextDirection.ltr,
+                                style: TextStyle(
+                                    color: pal.cream,
+                                    fontWeight: FontWeight.w600)),
+                            onTap: () => setState(() => current = d.path),
+                          )),
+                    );
+                  }
+                  final f = audios[i - dirs.length];
                   return ListTile(
-                    leading: Icon(Icons.folder, color: kGold),
-                    title: Text(name,
+                    dense: true,
+                    leading:
+                        Icon(Icons.music_note, color: pal.accentText, size: 20),
+                    title: Text(f.uri.pathSegments.last,
                         textDirection: TextDirection.ltr,
-                        style: TextStyle(color: pal.cream)),
-                    onTap: () => setState(() => current = d.path),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(color: pal.muted, fontSize: 13)),
                   );
-                }
-                final f = audios[i - dirs.length];
-                return ListTile(
-                  dense: true,
-                  leading:
-                      Icon(Icons.music_note, color: pal.muted, size: 20),
-                  title: Text(f.uri.pathSegments.last,
-                      textDirection: TextDirection.ltr,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(color: pal.muted, fontSize: 13)),
-                );
-              },
+                },
+              ),
             ),
-          ),
-          Padding(
-            padding: const EdgeInsets.all(16),
-            child: Row(
-              children: [
-                Text('${faNum(count)} آهنگ در این پوشه',
-                    style: TextStyle(color: pal.muted)),
-                const Spacer(),
-                FilledButton(
-                  style: FilledButton.styleFrom(
-                      backgroundColor: kGold,
-                      foregroundColor: const Color(0xFF2A1A05),
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 24, vertical: 14)),
-                  onPressed: () => Navigator.pop(context, current),
-                  child: Text('همین پوشه',
-                      style: TextStyle(
-                          fontFamily: 'Vazirmatn',
-                          fontWeight: FontWeight.w700)),
-                ),
-              ],
+            Padding(
+              padding: const EdgeInsets.all(16),
+              child: Row(
+                children: [
+                  Text('${faNum(count)} آهنگ در این پوشه',
+                      style: TextStyle(color: pal.muted)),
+                  const Spacer(),
+                  FilledButton(
+                    style: FilledButton.styleFrom(
+                        backgroundColor: kGold,
+                        foregroundColor: const Color(0xFF2A1A05),
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 28, vertical: 15),
+                        shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(kRadiusPill))),
+                    onPressed: () => Navigator.pop(context, current),
+                    child: Text('همین پوشه',
+                        style: TextStyle(
+                            fontFamily: 'Vazirmatn',
+                            fontWeight: FontWeight.w700)),
+                  ),
+                ],
+              ),
             ),
-          ),
-        ],
+          ],
         ),
       ),
     );
